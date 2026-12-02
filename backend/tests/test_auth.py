@@ -73,3 +73,39 @@ def test_unauthorized_no_token(client):
 def test_invalid_token(client):
     r = client.get("/api/bills", headers=auth_header("not-a-token"))
     assert r.status_code == 401
+
+
+def test_login_with_email(client):
+    register(client)
+    # 用注册邮箱同样可以登录；大写输入也应匹配（邮箱统一小写存储）
+    r = client.post("/api/auth/login",
+                    json={"username": "ALICE@example.com", "password": "Passw0rd123"})
+    assert r.status_code == 200
+    assert r.json()["user"]["username"] == "alice"
+
+
+def test_password_reset_demo_flow(client):
+    # SMTP 未配置：request 进入演示模式，直接回传验证码，不冒充发信
+    register(client)
+    r = client.post("/api/auth/password-reset/request",
+                    json={"email": "alice@example.com"})
+    assert r.status_code == 202
+    body = r.json()
+    assert body["dev_mode"] is True
+    code = body["dev_code"]
+    assert len(code) == 6 and "演示模式" in body["message"]
+    # 用演示验证码完成重置，新密码可登录
+    r = client.post("/api/auth/password-reset/confirm", json={
+        "email": "alice@example.com", "code": code,
+        "new_password": "NewPass456"})
+    assert r.status_code == 200
+    r = client.post("/api/auth/login",
+                    json={"username": "alice", "password": "NewPass456"})
+    assert r.status_code == 200
+
+
+def test_password_reset_unknown_email(client):
+    r = client.post("/api/auth/password-reset/request",
+                    json={"email": "nobody@example.com"})
+    assert r.status_code == 404
+    assert r.json()["detail"]["code"] == "EMAIL_NOT_FOUND"

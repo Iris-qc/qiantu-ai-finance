@@ -76,13 +76,17 @@ export default function Reports() {
   }
 
   async function doDownload(rep: ReportOut) {
+    if (pdfBusy) {
+      toast('正在生成 PDF，请稍候', 'info')
+      return
+    }
     setPdfBusy(true)
     try {
       await downloadPdf(`/reports/${rep.id}/pdf`, `${rep.report_type}_${rep.period_start}_${rep.period_end}.pdf`)
       toast('PDF 已下载', 'success')
       load()
     } catch (err) {
-      toast(isApiError(err) ? err.message : 'PDF 下载失败', 'error')
+      toast(isApiError(err) ? err.message : 'PDF 下载失败，可重试', 'error')
     } finally {
       setPdfBusy(false)
     }

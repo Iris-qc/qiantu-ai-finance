@@ -66,6 +66,7 @@ export interface BudgetItemOut {
   usage_percent: number
   threshold_percent: number
   status: 'normal' | 'approaching' | 'exceeded'
+  remaining_cents: number
 }
 
 export interface BudgetForecastOut {
@@ -76,8 +77,10 @@ export interface BudgetForecastOut {
   spent_cents: number
   predicted_cents: number
   budget_cents: number | null
-  risk: 'none' | 'potential' | 'high' | 'no_budget'
+  risk: 'none' | 'potential' | 'high' | 'no_budget' | 'insufficient_data'
   risk_label: string
+  insufficient_data: boolean
+  notice: string | null
 }
 
 export interface BudgetOverviewOut {
@@ -153,6 +156,7 @@ export interface NotificationOut {
 export interface NotificationListOut {
   items: NotificationOut[]
   unread_count: number
+  total: number
 }
 
 export interface ReportOut {

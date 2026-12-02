@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..core import timeutil
 from ..core.config import get_settings
 from ..core.deps import get_current_user, get_db
-from ..core.errors import biz_error, unconfigured
+from ..core.errors import biz_error
 from ..core.security import create_access_token, hash_code, hash_password, verify_code, verify_password
 from ..models import PasswordResetCode, User
 from ..schemas.auth import LoginIn, RegisterIn, ResetConfirmIn, ResetRequestIn, TokenOut
@@ -26,13 +26,14 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     exists = db.execute(select(User).where(User.username == body.username)).scalar_one_or_none()
     if exists:
         raise biz_error("USERNAME_TAKEN", "该用户名已被注册")
+    normalized_email = str(body.email).lower()
     email_exists = db.execute(
-        select(User).where(User.email == str(body.email))
+        select(User).where(User.email == normalized_email)
     ).scalar_one_or_none()
     if email_exists:
         raise biz_error("EMAIL_TAKEN", "该邮箱已被其他账号绑定")
     user = User(username=body.username, password_hash=hash_password(body.password),
-                email=str(body.email))
+                email=normalized_email)
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -42,7 +43,13 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginIn, db: Session = Depends(get_db)):
     s = get_settings()
-    user = db.execute(select(User).where(User.username == body.username)).scalar_one_or_none()
+    # 登录标识兼容用户名与注册邮箱：含 @ 按邮箱匹配，否则按用户名匹配
+    identifier = body.username.strip()
+    if "@" in identifier:
+        stmt = select(User).where(User.email == identifier.lower())
+    else:
+        stmt = select(User).where(User.username == identifier)
+    user = db.execute(stmt).scalar_one_or_none()
     now = timeutil.now()
     if user is not None and user.locked_until is not None and user.locked_until > now:
         raise biz_error(
@@ -77,8 +84,9 @@ def me(user: User = Depends(get_current_user)):
     return user
 
 
-def _send_reset_code(db: Session, email: str) -> str:
-    """生成验证码并尽力发送。返回给前端的说明文本；SMTP 未配置时写入日志并明确告知。"""
+def _send_reset_code(db: Session, email: str) -> dict:
+    """生成验证码并尽力发送。SMTP 已配置则真实发信；未配置时进入演示模式，
+    明确告知未真实发信并把验证码随响应返回，保证找回密码流程在本地可完整演示。"""
     s = get_settings()
     code = f"{secrets.randbelow(1000000):06d}"
     db.add(PasswordResetCode(
@@ -92,35 +100,37 @@ def _send_reset_code(db: Session, email: str) -> str:
                 email, "CSAIFM 找回密码验证码",
                 f"你的验证码是 {code}，{s.reset_code_minutes} 分钟内有效。若非本人操作请忽略。",
             )
-            return "验证码已发送至你的邮箱，5 分钟内有效"
+            return {"dev_mode": False,
+                    "message": "验证码已发送至你的邮箱，5 分钟内有效"}
         except Exception as e:
             logger.error("发送验证码邮件失败: %s", e)
             raise biz_error("MAIL_SEND_FAILED", "验证码邮件发送失败，请稍后重试", 503)
-    # 开发/演示环境：未配置 SMTP，验证码只出现在后端日志中（不冒充发送成功）
-    logger.warning("【演示】未配置 SMTP，验证码 %s（邮箱 %s）仅写入日志，未真实发送", code, email)
-    raise unconfigured(
-        "邮件服务未配置（SMTP 环境变量为空）。验证码已写入后端日志，仅用于本地演示；"
-        "配置 SMTP 后可真实发送邮件。"
-    )
+    # 演示环境：未配置 SMTP，不冒充发信成功，验证码直接回传并同步写入日志
+    logger.warning("【演示】未配置 SMTP，验证码 %s（邮箱 %s）未真实发送", code, email)
+    return {
+        "dev_mode": True, "dev_code": code,
+        "message": "演示模式：邮件服务未配置，验证码未真实发送，请直接使用下方验证码完成演示",
+    }
 
 
 @router.post("/password-reset/request", status_code=202)
 def request_reset(body: ResetRequestIn, db: Session = Depends(get_db)):
-    user = db.execute(select(User).where(User.email == str(body.email))).scalar_one_or_none()
+    normalized_email = str(body.email).lower()
+    user = db.execute(select(User).where(User.email == normalized_email)).scalar_one_or_none()
     if user is None:
         raise biz_error("EMAIL_NOT_FOUND", "该邮箱未注册", 404)
-    message = _send_reset_code(db, str(body.email))
-    return {"message": message}
+    return _send_reset_code(db, normalized_email)
 
 
 @router.post("/password-reset/confirm")
 def confirm_reset(body: ResetConfirmIn, db: Session = Depends(get_db)):
-    user = db.execute(select(User).where(User.email == str(body.email))).scalar_one_or_none()
+    normalized_email = str(body.email).lower()
+    user = db.execute(select(User).where(User.email == normalized_email)).scalar_one_or_none()
     if user is None:
         raise biz_error("EMAIL_NOT_FOUND", "该邮箱未注册", 404)
     row = db.execute(
         select(PasswordResetCode)
-        .where(PasswordResetCode.email == str(body.email), PasswordResetCode.used.is_(False))
+        .where(PasswordResetCode.email == normalized_email, PasswordResetCode.used.is_(False))
         .order_by(PasswordResetCode.id.desc())
     ).scalars().first()
     if row is None or row.expires_at < timeutil.now() or not verify_code(body.code, row.code_hash):

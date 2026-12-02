@@ -169,10 +169,14 @@ export default function Dashboard() {
                 </div>
                 <ProgressBar percent={totalBudget.usage_percent} status={totalBudget.status} height={10} />
                 {f && (
-                  <p className="small muted mt8">
-                    月底预测：约 <span className="strong">¥{centsToYuan(f.predicted_cents)}</span>
-                    {' '}· 风险：<span className="strong">{f.risk_label}</span>
-                  </p>
+                  f.insufficient_data ? (
+                    <p className="small muted mt8">{f.notice ?? '数据不足，暂无法预测月底支出'}</p>
+                  ) : (
+                    <p className="small muted mt8">
+                      月底预测：约 <span className="strong">¥{centsToYuan(f.predicted_cents)}</span>
+                      {' '}· 风险：<span className="strong">{f.risk_label}</span>
+                    </p>
+                  )
                 )}
               </div>
             </div>

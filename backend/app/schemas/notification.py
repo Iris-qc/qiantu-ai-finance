@@ -20,3 +20,4 @@ class NotificationOut(BaseModel):
 class NotificationListOut(BaseModel):
     items: list[NotificationOut]
     unread_count: int
+    total: int  # 满足筛选条件的总条数（分页用）

@@ -18,7 +18,8 @@ interface SetForm {
 }
 
 const RISK_TONE: Record<string, string> = {
-  none: 'badge-success', potential: 'badge-warning', high: 'badge-danger', no_budget: 'badge-muted',
+  none: 'badge-success', potential: 'badge-warning', high: 'badge-danger',
+  no_budget: 'badge-muted', insufficient_data: 'badge-muted',
 }
 
 export default function Budgets() {
@@ -53,6 +54,7 @@ export default function Budgets() {
   const expCats = useMemo(() => categories.filter((c) => c.kind === 'expense'), [categories])
   const totalBudget = overview?.items.find((b) => b.scope === 'total')
   const catBudgets = overview?.items.filter((b) => b.scope === 'category') ?? []
+  const isPastMonth = month < thisMonth()  // 后端禁止给历史月份设置预算
 
   function openSet(scope: 'total' | 'category', cat?: CategoryOut) {
     setForm({
@@ -135,15 +137,21 @@ export default function Budgets() {
         </div>
       </div>
 
+      {isPastMonth && (
+        <p className="form-hint" style={{ marginBottom: 12 }}>
+          历史月份仅可查看，预算设置与删除请在当月或未来月份操作。
+        </p>
+      )}
+
       {loading ? <Loading /> : error ? <ErrorBox text={error} onRetry={load} /> : (
         <>
           {/* 总预算 */}
           <Card title="月度总预算" icon="wallet" extra={totalBudget ? (
-            <button className="btn-inline" onClick={() => openSet('total')}>
+            <button className="btn-inline" onClick={() => openSet('total')} disabled={isPastMonth}>
               <Icon name="edit" size={13} />修改
             </button>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={() => openSet('total')}>设置总预算</button>
+            <button className="btn btn-primary btn-sm" onClick={() => openSet('total')} disabled={isPastMonth}>设置总预算</button>
           )}>
             {totalBudget ? (
               <div className="budget-summary">
@@ -160,6 +168,7 @@ export default function Budgets() {
                   <div className="flex-between mb8">
                     <span className="muted small">
                       已用 <Money cents={totalBudget.spent_cents} /> / <Money cents={totalBudget.amount_cents} />
+                      <span style={{ marginLeft: 8 }}>剩余 ¥{centsToYuan(totalBudget.remaining_cents)}</span>
                     </span>
                     <span className={`badge ${totalBudget.status === 'exceeded' ? 'badge-danger' : totalBudget.status === 'approaching' ? 'badge-warning' : 'badge-success'}`}>
                       {totalBudget.status === 'exceeded' ? '已超支' : totalBudget.status === 'approaching' ? '接近上限' : '正常'}
@@ -171,29 +180,39 @@ export default function Budgets() {
               </div>
             ) : (
               <Empty text="本月未设置总预算">
-                <button className="btn btn-primary btn-sm" onClick={() => openSet('total')}>立即设置</button>
+                <button className="btn btn-primary btn-sm" onClick={() => openSet('total')} disabled={isPastMonth}>立即设置</button>
               </Empty>
             )}
           </Card>
 
-          {/* 月底预测 */}
+          {/* 月底预测：样本不足时只给提示，不输出会误导的外推数字 */}
           {f && (
             <Card title="月底超支预测" icon="trending-up">
-              <div className="forecast-panel">
-                <div>
-                  <div className="muted small">已过 {f.days_elapsed} / {f.days_total} 天，日均支出 ¥{centsToYuan(f.avg_daily_cents)}</div>
-                  <div className="muted small mt8">预计月底总支出</div>
-                  <div className="forecast-number mt8">¥{centsToYuan(f.predicted_cents)}</div>
+              {f.insufficient_data ? (
+                <div className="forecast-panel" style={{ display: 'block' }}>
+                  <p className="strong">{f.notice ?? '数据不足，暂无法预测月底支出'}</p>
+                  <p className="small muted mt8">
+                    本月有支出的记账天数不足 3 天，暂不输出日均与月底预测；
+                    继续记账后会自动恢复预测。
+                  </p>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span className={`badge ${RISK_TONE[f.risk] ?? 'badge-muted'}`}>{f.risk_label}</span>
-                  <div className="small muted mt8">
-                    {f.budget_cents !== null
-                      ? `预算 ¥${centsToYuan(f.budget_cents)}`
-                      : '未设置总预算，无法对比'}
+              ) : (
+                <div className="forecast-panel">
+                  <div>
+                    <div className="muted small">已过 {f.days_elapsed} / {f.days_total} 天，日均支出 ¥{centsToYuan(f.avg_daily_cents)}</div>
+                    <div className="muted small mt8">预计月底总支出</div>
+                    <div className="forecast-number mt8">¥{centsToYuan(f.predicted_cents)}</div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span className={`badge ${RISK_TONE[f.risk] ?? 'badge-muted'}`}>{f.risk_label}</span>
+                    <div className="small muted mt8">
+                      {f.budget_cents !== null
+                        ? `预算 ¥${centsToYuan(f.budget_cents)}`
+                        : '未设置总预算，无法对比'}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </Card>
           )}
 
@@ -222,18 +241,22 @@ export default function Budgets() {
                         {b ? (
                           <>
                             <div className="mt8"><ProgressBar percent={b.usage_percent} status={b.status} height={6} /></div>
-                            <div className="small muted mt8">已用 ¥{centsToYuan(b.spent_cents)} / ¥{centsToYuan(b.amount_cents)}</div>
+                            <div className="small muted mt8">
+                              已用 ¥{centsToYuan(b.spent_cents)} / ¥{centsToYuan(b.amount_cents)}
+                              <span style={{ marginLeft: 8 }}>剩余 ¥{centsToYuan(b.remaining_cents)}</span>
+                            </div>
                           </>
                         ) : (
                           <div className="small muted mt8">未设置预算</div>
                         )}
                       </div>
                       <div className="bill-actions">
-                        <button className="btn-inline" onClick={() => openSet('category', c)}>
+                        <button className="btn-inline" onClick={() => openSet('category', c)} disabled={isPastMonth}>
                           <Icon name={b ? 'edit' : 'plus'} size={13} />{b ? '修改' : '设置'}
                         </button>
                         {b && (
-                          <button className="btn-inline danger" onClick={() => { setDeleting(b.id); setDeleteName(c.name) }}>
+                          <button className="btn-inline danger" disabled={isPastMonth}
+                                  onClick={() => { setDeleting(b.id); setDeleteName(c.name) }}>
                             <Icon name="trash" size={13} />删除
                           </button>
                         )}

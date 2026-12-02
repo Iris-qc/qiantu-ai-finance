@@ -101,7 +101,10 @@ def _basis_items(ctx: dict) -> list[dict]:
     fb = ctx["budget"]["forecast"]
     if fb["budget_cents"] is not None:
         items.append({"label": "本月总预算", "value": f"{cents_to_yuan(fb['budget_cents'])} 元（已用 {fb['spent_cents'] * 100 // fb['budget_cents']}%）"})
-        items.append({"label": "月底预测", "value": f"约 {cents_to_yuan(fb['predicted_cents'])} 元（{fb['risk_label']}）"})
+        if fb.get("insufficient_data"):
+            items.append({"label": "月底预测", "value": "暂无法预测（本月记账不足 3 天）"})
+        else:
+            items.append({"label": "月底预测", "value": f"约 {cents_to_yuan(fb['predicted_cents'])} 元（{fb['risk_label']}）"})
     else:
         items.append({"label": "本月总预算", "value": "未设置"})
     if ctx["month_categories"]:
@@ -190,8 +193,12 @@ def _answer_general(ctx: dict, question: str) -> tuple[str, list[dict], list[str
                  f"近 30 天日均支出约 {cents_to_yuan(ctx['avg_daily_30d'])} 元。")
     if fb["budget_cents"] is not None:
         lines.append(f"本月总预算 {cents_to_yuan(fb['budget_cents'])} 元，已使用 "
-                     f"{fb['spent_cents'] * 100 // fb['budget_cents']}%；按当前速度月底预计支出 "
-                     f"约 {cents_to_yuan(fb['predicted_cents'])} 元（{fb['risk_label']}）。")
+                     f"{fb['spent_cents'] * 100 // fb['budget_cents']}%。")
+        if fb.get("insufficient_data"):
+            lines.append("本月记账不足 3 天，暂无法预测月底支出；继续记账后会自动更新。")
+        else:
+            lines.append(f"按当前速度月底预计支出约 {cents_to_yuan(fb['predicted_cents'])} 元"
+                         f"（{fb['risk_label']}）。")
     else:
         lines.append("你还没有设置本月总预算，建议在「预算」页设置，便于控制月底风险。")
     if ctx["month_categories"]:

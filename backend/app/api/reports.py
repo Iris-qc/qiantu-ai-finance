@@ -1,4 +1,5 @@
 """消费报告：生成 / 列表 / 查看 / PDF 导出 / 历史下载（扩展需求）。"""
+import logging
 import os
 
 from fastapi import APIRouter, Depends
@@ -13,6 +14,8 @@ from ..models import Report, User
 from ..schemas.report import ReportGenerateIn, ReportListOut, ReportOut, ReportPeriodsOut
 from ..services import reports as report_svc
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 
@@ -24,9 +27,12 @@ def report_periods(user: User = Depends(get_current_user)):
 @router.post("/generate", response_model=ReportOut, status_code=201)
 def generate(body: ReportGenerateIn, user: User = Depends(get_current_user),
              db: Session = Depends(get_db)):
-    start, end, label = report_svc.resolve_period(
-        body.report_type, body.period_start, body.period_end
-    )
+    try:
+        start, end, label = report_svc.resolve_period(
+            body.report_type, body.period_start, body.period_end
+        )
+    except ValueError as exc:
+        raise biz_error("INVALID_RANGE", str(exc))
     content = report_svc.build_content(db, user, body.report_type, start, end, label)
     report = Report(
         user_id=user.id, report_type=body.report_type, period_start=start, period_end=end,
@@ -77,15 +83,20 @@ def download_pdf(report_id: int, user: User = Depends(get_current_user),
     else:
         try:
             fname = report_svc.generate_pdf(r, export_dir)
-        except Exception as e:
-            raise biz_error("PDF_GENERATE_FAILED", f"PDF 生成失败：{type(e).__name__}，请稍后重试", 500)
+        except Exception:
+            # 设计 6.8.2.6.1：统一转「PDF 生成失败」，不暴露堆栈与内部细节
+            logger.exception("报告 PDF 生成失败 report_id=%s", report_id)
+            raise biz_error("PDF_GENERATE_FAILED", "PDF 生成失败，请稍后重试", 500)
         r.pdf_path = fname
         db.commit()
         path = os.path.join(export_dir, fname)
     if not os.path.exists(path):
-        raise biz_error("PDF_GENERATE_FAILED", "报告文件不存在或已失效，请重新生成", 404)
-    return FileResponse(path, media_type="application/pdf",
-                        filename=f"{r.report_type}_{r.period_start}_{r.period_end}.pdf")
+        raise biz_error("PDF_GENERATE_FAILED", "PDF 生成失败，请稍后重试", 500)
+    label = report_svc.TYPE_LABELS.get(r.report_type, r.report_type)
+    return FileResponse(
+        path, media_type="application/pdf",
+        filename=f"{label}消费报告_{r.period_start}_{r.period_end}.pdf",
+    )
 
 
 @router.delete("/{report_id}", status_code=204)
@@ -98,6 +109,7 @@ def delete_report(report_id: int, user: User = Depends(get_current_user),
             try:
                 os.remove(p)
             except OSError:
-                pass
+                # 文件删不掉不影响记录删除，仅记录日志（设计 6.8.2.6.2）
+                logger.warning("报告缓存文件删除失败：%s", p, exc_info=True)
     db.delete(r)
     db.commit()

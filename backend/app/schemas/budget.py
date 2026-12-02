@@ -28,6 +28,7 @@ class BudgetItemOut(BaseModel):
     usage_percent: int  # 四舍五入取整
     threshold_percent: int
     status: str  # normal | approaching | exceeded
+    remaining_cents: int  # 剩余额度 = max(额度 - 已支出, 0)
 
 
 class BudgetForecastOut(BaseModel):
@@ -38,8 +39,10 @@ class BudgetForecastOut(BaseModel):
     spent_cents: int
     predicted_cents: int
     budget_cents: int | None  # 总预算；未设置时为 None
-    risk: str  # none | potential | high | no_budget
+    risk: str  # none | potential | high | no_budget | insufficient_data
     risk_label: str
+    insufficient_data: bool = False  # 当月记账覆盖不足 3 天
+    notice: str | None = None  # 数据不足时的提示文案
 
 
 class BudgetOverviewOut(BaseModel):

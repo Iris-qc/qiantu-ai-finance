@@ -4,6 +4,7 @@
 当月预算使用与提醒同步、异常消费评估。账单按用户严格隔离。
 """
 from datetime import date, datetime, time, timedelta
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
@@ -152,8 +153,13 @@ def update_bill(bill_id: int, body: BillUpdateIn, user: User = Depends(get_curre
 def delete_bill(bill_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     bill = _own_bill(db, user, bill_id)
     month = timeutil.local_date(bill.occurred_at)
-    anomalies.cleanup_for_deleted_bill(db, bill)
+    # 先落库删除再清理提醒：当日合计必须不含被删账单（设计 6.11.2.6.2）
+    snapshot = SimpleNamespace(
+        id=bill.id, user_id=bill.user_id,
+        bill_type=bill.bill_type, occurred_at=bill.occurred_at,
+    )
     db.delete(bill)
     db.flush()
+    anomalies.cleanup_for_deleted_bill(db, snapshot)
     budgets.sync_budget_for_month(db, user.id, month)
     db.commit()

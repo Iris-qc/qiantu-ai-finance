@@ -12,6 +12,7 @@ export default function ForgotPassword() {
   const [newPassword, setNewPassword] = useState('')
   const [step, setStep] = useState<1 | 2>(1)
   const [notice, setNotice] = useState('')
+  const [devCode, setDevCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -20,18 +21,18 @@ export default function ForgotPassword() {
     setBusy(true)
     setError('')
     setNotice('')
+    setDevCode('')
     try {
       const r = await authApi.requestReset(email.trim())
       setNotice(r.message)
+      if (r.dev_mode && r.dev_code) {
+        // 演示模式：未真实发信，直接展示验证码并自动填入，方便课堂演示
+        setDevCode(r.dev_code)
+        setCode(r.dev_code)
+      }
       setStep(2)
     } catch (err) {
-      // SMTP 未配置时后端返回 503，message 中已明确说明演示模式
-      if (isApiError(err) && err.code === 'SERVICE_NOT_CONFIGURED') {
-        setNotice(err.message)
-        setStep(2) // 本地演示：验证码在服务端日志中，仍可进入下一步
-      } else {
-        setError(isApiError(err) ? err.message : '发送失败，请稍后重试')
-      }
+      setError(isApiError(err) ? err.message : '发送失败，请稍后重试')
     } finally {
       setBusy(false)
     }
@@ -82,6 +83,12 @@ export default function ForgotPassword() {
       ) : (
         <form onSubmit={confirmReset}>
           {notice && <div className="notice-info">{notice}</div>}
+          {devCode && (
+            <div className="notice-info" style={{ marginTop: 8 }}>
+              演示验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{devCode}</span>
+              （已自动填入，配置真实 SMTP 后此提示不再出现）
+            </div>
+          )}
           <label className="field">
             <span className="field-label">6 位验证码<span className="required">*</span></span>
             <input className="input" value={code} inputMode="numeric" maxLength={6}

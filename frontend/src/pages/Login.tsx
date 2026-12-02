@@ -19,7 +19,7 @@ export default function Login() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!username.trim() || !password) {
-      setError('请输入用户名和密码')
+      setError('请输入用户名/邮箱和密码')
       return
     }
     setBusy(true)
@@ -42,9 +42,9 @@ export default function Login() {
     >
       <form onSubmit={onSubmit}>
         <label className="field">
-          <span className="field-label">用户名</span>
+          <span className="field-label">用户名 / 邮箱</span>
           <input className="input" value={username} autoComplete="username"
-                 onChange={(e) => setUsername(e.target.value)} placeholder="4-12 位字母/数字/下划线" />
+                 onChange={(e) => setUsername(e.target.value)} placeholder="用户名或注册邮箱" />
         </label>
         <label className="field">
           <span className="field-label">密码</span>

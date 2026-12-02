@@ -15,7 +15,8 @@ export const authApi = {
     api.post<TokenOut>('/auth/login', body),
   me: () => api.get<UserOut>('/auth/me'),
   requestReset: (email: string) =>
-    api.post<{ message: string }>('/auth/password-reset/request', { email }),
+    api.post<{ message: string; dev_mode?: boolean; dev_code?: string }>(
+      '/auth/password-reset/request', { email }),
   confirmReset: (body: { email: string; code: string; new_password: string }) =>
     api.post<{ message: string }>('/auth/password-reset/confirm', body),
 }
@@ -101,11 +102,19 @@ export const goalApi = {
 }
 
 // —— 提醒 ——
+export interface NotificationQuery {
+  unread_only?: boolean
+  kind?: string
+  page?: number
+  page_size?: number
+}
+
 export const notificationApi = {
-  list: (unread_only?: boolean, kind?: string) =>
-    api.get<NotificationListOut>('/notifications', { unread_only, kind }),
+  list: (q?: NotificationQuery) =>
+    api.get<NotificationListOut>('/notifications', q as Record<string, string | number | boolean | undefined>),
+  unreadCount: () => api.get<{ count: number }>('/notifications/unread-count'),
   markRead: (id: number) => api.post<NotificationOut>(`/notifications/${id}/read`),
-  markAllRead: () => api.post<{ message: string }>('/notifications/read-all'),
+  markAllRead: () => api.post<{ updated: number; message: string }>('/notifications/read-all'),
 }
 
 // —— 报告 ——

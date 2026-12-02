@@ -1,17 +1,17 @@
-"""消费报告：月度 / 学期 / 年度。
+"""消费报告：月度 / 学期 / 年度（设计 6.7）。
 
-周期规则（与 README 一致）：
+周期规则：
 - 月度：指定月（YYYY-MM）的自然月；不指定取上月（当月数据不完整）。
 - 学期：由环境变量配置的秋季学期（默认 09-01 ~ 次年 01-20）与春季学期（02-20 ~ 07-10）；
-  不指定时按今天所在学期取。
+  不指定时取当前所在或最近结束的学期。
 - 年度：自然年；不指定取上一年（当年数据不完整）。
+- 显式起止一律为闭区间 [period_start, period_end]，起始晚于结束即判为非法。
 """
 import logging
-import math
 import os
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
@@ -26,40 +26,42 @@ logger = logging.getLogger(__name__)
 TYPE_LABELS = {"monthly": "月度", "semester": "学期", "annual": "年度"}
 
 
-def _semesters(around: date, count: int = 4) -> list[dict]:
-    """按配置推算学期窗口，返回 [{'label','start','end'}]，倒序。"""
+def _semester(year: int, kind: str) -> dict:
+    """按配置推算某个学年学期窗口。fall 以起始自然年标识，spring 以结束自然年标识。"""
     s = get_settings()
-    f_s, f_e = s.semester_fall_start, s.semester_fall_end
-    sp_s, sp_e = s.semester_spring_start, s.semester_spring_end
+    if kind == "fall":
+        start = date(year, int(s.semester_fall_start[:2]), int(s.semester_fall_start[3:]))
+        end = date(year + 1, int(s.semester_fall_end[:2]), int(s.semester_fall_end[3:]))
+        label = f"{year}-{year + 1} 学年秋季学期"
+    else:
+        start = date(year, int(s.semester_spring_start[:2]), int(s.semester_spring_start[3:]))
+        end = date(year, int(s.semester_spring_end[:2]), int(s.semester_spring_end[3:]))
+        label = f"{year - 1}-{year} 学年春季学期"
+    return {"label": label, "start": start, "end": end}
 
-    def make(year: int, kind: str) -> dict:
-        if kind == "fall":
-            start = date(year, int(f_s[:2]), int(f_s[3:]))
-            end = date(year + 1, int(f_e[:2]), int(f_e[3:]))
-            label = f"{year}-{year + 1} 学年第一学期"
-        else:
-            start = date(year, int(sp_s[:2]), int(sp_s[3:]))
-            end = date(year, int(sp_e[:2]), int(sp_e[3:]))
-            label = f"{year - 1}-{year} 学年第二学期"
-        return {"label": label, "start": start, "end": end}
 
-    out = []
-    # 当前学期
-    fall_cur = make(around.year, "fall")
-    spring_cur = make(around.year, "spring")
-    current = fall_cur if fall_cur["start"] <= around <= fall_cur["end"] else spring_cur
-    out.append(current)
-    # 向前补学期
-    while len(out) < count:
-        last = out[-1]
-        if last is current and current["start"] == fall_cur["start"]:
-            nxt = make(around.year, "spring")
-        elif last["start"].month == int(sp_s[:2]):
-            nxt = make(last["start"].year - 1, "fall")
-        else:
-            nxt = make(last["start"].year - 1, "spring")
-        out.append(nxt)
-    return out
+def _semesters(around: date, count: int = 4) -> list[dict]:
+    """返回从当前（或最近结束）学期起的 count 个学期，按开始时间倒序。"""
+    candidates = []
+    for y in range(around.year - 2, around.year + 2):
+        candidates.append(_semester(y, "fall"))
+        candidates.append(_semester(y, "spring"))
+    ordered = sorted(candidates, key=lambda item: item["start"], reverse=True)
+
+    ongoing = [item for item in ordered if item["start"] <= around <= item["end"]]
+    if ongoing:
+        current = max(ongoing, key=lambda item: item["start"])
+    else:
+        past = [item for item in ordered if item["end"] < around]
+        current = max(past, key=lambda item: item["end"]) if past else ordered[-1]
+    return [item for item in ordered if item["start"] <= current["start"]][:count]
+
+
+def _explicit_range(period_start: str, period_end: str) -> tuple[date, date, str]:
+    start, end = parse_date(period_start), parse_date(period_end)
+    if start > end:
+        raise ValueError("报告周期不合法：起始日期晚于结束日期")
+    return start, end, f"{period_start} ~ {period_end}"
 
 
 def resolve_period(report_type: str, period_start: str | None, period_end: str | None) -> tuple[date, date, str]:
@@ -71,8 +73,9 @@ def resolve_period(report_type: str, period_start: str | None, period_end: str |
             end = date(y + (m // 12), m % 12 + 1, 1) - timedelta(days=1)
             return start, end, f"{y}年{m}月"
         if period_start and period_end:
-            return parse_date(period_start), parse_date(period_end), \
-                f"{period_start} ~ {period_end}"
+            return _explicit_range(period_start, period_end)
+        if period_start or period_end:
+            raise ValueError("月报周期应为 YYYY-MM，或同时给出起止日期")
         # 默认：上月
         first_this = today.replace(day=1)
         end = first_this - timedelta(days=1)
@@ -80,7 +83,9 @@ def resolve_period(report_type: str, period_start: str | None, period_end: str |
         return start, end, f"{start.year}年{start.month}月"
     if report_type == "semester":
         if period_start and period_end:
-            return parse_date(period_start), parse_date(period_end), f"{period_start} ~ {period_end}"
+            return _explicit_range(period_start, period_end)
+        if period_start or period_end:
+            raise ValueError("学期报需同时给出起止日期")
         cur = _semesters(today, 1)[0]
         return cur["start"], cur["end"], cur["label"]
     if report_type == "annual":
@@ -88,7 +93,9 @@ def resolve_period(report_type: str, period_start: str | None, period_end: str |
             y = int(period_start)
             return date(y, 1, 1), date(y, 12, 31), f"{y}年"
         if period_start and period_end:
-            return parse_date(period_start), parse_date(period_end), f"{period_start} ~ {period_end}"
+            return _explicit_range(period_start, period_end)
+        if period_start or period_end:
+            raise ValueError("年报周期应为 YYYY，或同时给出起止日期")
         y = today.year - 1
         return date(y, 1, 1), date(y, 12, 31), f"{y}年"
     raise ValueError("未知报告类型")
@@ -144,13 +151,14 @@ def build_content(db: Session, user: User, report_type: str, start: date, end: d
     if budget_rows:
         total_budget = sum(b.amount_cents for b in budget_rows)
         usage = int(round(expense_total * 100 / total_budget)) if total_budget else 0
+        threshold = get_settings().budget_default_threshold
         budget_exec = {
             "total_cents": total_budget, "spent_cents": expense_total,
             "usage_percent": usage,
-            "status": "exceeded" if usage > 100 else ("approaching" if usage >= 80 else "normal"),
+            "status": "exceeded" if usage > 100 else ("approaching" if usage >= threshold else "normal"),
         }
 
-    # 异常消费：区间内触发过单笔异常的账单
+    # 异常消费：区间内触发过异常提醒的账单
     anomaly_bill_ids = set(db.execute(
         select(Notification.bill_id).where(
             Notification.user_id == user.id, Notification.kind == "anomaly",
@@ -174,7 +182,14 @@ def build_content(db: Session, user: User, report_type: str, start: date, end: d
     ]
 
     assets = current_assets(db, user.id)
-    advice = ai_advice.local_advice(ai_advice.build_context(db, user.id), "帮我总结一下近期的消费情况")
+    # 建议生成失败按空串降级，不阻断报告（设计 6.7.2.6.2 错误处理）
+    try:
+        advice = ai_advice.local_advice(
+            ai_advice.build_context(db, user.id), "帮我总结一下近期的消费情况"
+        )["answer"]
+    except Exception:
+        logger.exception("报告建议生成失败，已降级为空建议")
+        advice = ""
 
     return {
         "summary": {
@@ -192,7 +207,7 @@ def build_content(db: Session, user: User, report_type: str, start: date, end: d
         "budget": budget_exec,
         "anomalies": anomalies,
         "goals": goal_snapshot,
-        "advice": advice["answer"],
+        "advice": advice,
         "generated_at": now().isoformat(timespec="seconds"),
     }
 
@@ -232,8 +247,8 @@ _ST_BODY = ParagraphStyle("body", fontName="STSong-Light", fontSize=10.5, leadin
 
 
 def generate_pdf(report: Report, export_dir: str) -> str:
-    c = report.content
-    s = c["summary"]
+    c = report.content or {}
+    s = c.get("summary") or {}
     fname = f"report_{report.user_id}_{report.id}.pdf"
     path = os.path.join(export_dir, fname)
     os.makedirs(export_dir, exist_ok=True)
@@ -241,27 +256,31 @@ def generate_pdf(report: Report, export_dir: str) -> str:
                             leftMargin=18 * mm, rightMargin=18 * mm, title=report.title)
     story = [
         Paragraph(report.title, _ST_TITLE),
-        Paragraph(f"统计周期：{s['period_label']}（{s['period_start']} ~ {s['period_end']}）　"
-                  f"生成时间：{c.get('generated_at', '')}", _ST_BODY),
+        Paragraph(f"统计周期：{s.get('period_label', '')}（{s.get('period_start', '')} ~ "
+                  f"{s.get('period_end', '')}）　生成时间：{c.get('generated_at', '')}", _ST_BODY),
         Spacer(1, 8),
         Paragraph("一、消费总览", _ST_H2),
         Paragraph(
-            f"总支出 <b>{cents_to_yuan(s['expense_cents'])} 元</b>；总收入 {cents_to_yuan(s['income_cents'])} 元；"
-            f"结余 {cents_to_yuan(s['net_cents'])} 元；账单 {s['bill_count']} 笔；"
-            f"日均支出约 {cents_to_yuan(s['avg_daily_cents'])} 元。", _ST_BODY),
+            f"总支出 <b>{cents_to_yuan(s.get('expense_cents', 0))} 元</b>；"
+            f"总收入 {cents_to_yuan(s.get('income_cents', 0))} 元；"
+            f"结余 {cents_to_yuan(s.get('net_cents', 0))} 元；账单 {s.get('bill_count', 0)} 笔；"
+            f"日均支出约 {cents_to_yuan(s.get('avg_daily_cents', 0))} 元。", _ST_BODY),
     ]
     if s.get("top_category"):
         story.append(Paragraph(f"最大支出类别：{s['top_category']}。", _ST_BODY))
     if s.get("max_day"):
         story.append(Paragraph(
-            f"单日最高支出：{s['max_day']['day']}，{cents_to_yuan(s['max_day']['amount_cents'])} 元。", _ST_BODY))
+            f"单日最高支出：{s['max_day']['day']}，"
+            f"{cents_to_yuan(s['max_day']['amount_cents'])} 元。", _ST_BODY))
 
     story.append(Paragraph("二、分类消费", _ST_H2))
-    if c["categories"]:
+    categories = c.get("categories") or []
+    if categories:
         data = [["分类", "金额（元）", "占比"]]
-        for row in c["categories"]:
-            data.append([row["category_name"], cents_to_yuan(row["amount_cents"]), f"{row['percent']}%"])
-        tbl = Table(data, colWidths=[60 * mm, 60 * mm, 40 * mm])
+        for row in categories:
+            data.append([row["category_name"], cents_to_yuan(row["amount_cents"]),
+                         f"{row['percent']}%"])
+        tbl = Table(data, colWidths=[60 * mm, 60 * mm, 40 * mm], repeatRows=1)
         tbl.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), "STSong-Light"),
             ("FONTSIZE", (0, 0), (-1, -1), 10),
@@ -279,31 +298,35 @@ def generate_pdf(report: Report, export_dir: str) -> str:
     if b:
         status = {"exceeded": "已超支", "approaching": "接近上限", "normal": "正常"}[b["status"]]
         story.append(Paragraph(
-            f"区间总预算 {cents_to_yuan(b['total_cents'])} 元，实际支出 {cents_to_yuan(b['spent_cents'])} 元，"
+            f"区间总预算 {cents_to_yuan(b['total_cents'])} 元，"
+            f"实际支出 {cents_to_yuan(b['spent_cents'])} 元，"
             f"使用率 {b['usage_percent']}%（{status}）。", _ST_BODY))
     else:
         story.append(Paragraph("该周期内未设置预算。", _ST_BODY))
 
     story.append(Paragraph("四、异常消费", _ST_H2))
-    if c["anomalies"]:
-        for a in c["anomalies"]:
+    anomalies = c.get("anomalies") or []
+    if anomalies:
+        for a in anomalies:
             story.append(Paragraph(
                 f"· {a['occurred_at']}　{a['category_name']}　{cents_to_yuan(a['amount_cents'])} 元"
-                + (f"（{a['note']}）" if a["note"] else ""), _ST_BODY))
+                + (f"（{a['note']}）" if a.get("note") else ""), _ST_BODY))
     else:
         story.append(Paragraph("该周期内未发现异常消费。", _ST_BODY))
 
     story.append(Paragraph("五、储蓄目标", _ST_H2))
-    if c["goals"]:
-        for g in c["goals"]:
+    goals = c.get("goals") or []
+    if goals:
+        for g in goals:
             story.append(Paragraph(
-                f"· {g['name']}：{cents_to_yuan(g['current_cents'])} / {cents_to_yuan(g['target_cents'])} 元"
-                f"（{g['progress_percent']}%），截止 {g['deadline']}", _ST_BODY))
+                f"· {g['name']}：{cents_to_yuan(g['current_cents'])} / "
+                f"{cents_to_yuan(g['target_cents'])} 元（{g['progress_percent']}%），"
+                f"截止 {g['deadline']}", _ST_BODY))
     else:
         story.append(Paragraph("未设置储蓄目标。", _ST_BODY))
 
     story.append(Paragraph("六、建议", _ST_H2))
-    for line in c.get("advice", "").split("\n"):
+    for line in (c.get("advice") or "暂无建议。").split("\n"):
         story.append(Paragraph(line, _ST_BODY))
     story.append(Spacer(1, 8))
     story.append(Paragraph("本报告由大学生智能财务管理平台生成，仅供个人理财参考。", _ST_BODY))

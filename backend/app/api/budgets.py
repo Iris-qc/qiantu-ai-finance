@@ -30,6 +30,9 @@ def get_budgets(
 def upsert_budget(body: BudgetUpsertIn, user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     ms = parse_date(body.month + "-01")
+    # 设计 6.3.2.6.1：预算月份不得早于当前月（历史月份只读，不再新增/覆盖预算）
+    if ms < timeutil.now().date().replace(day=1):
+        raise biz_error("MONTH_INVALID", "预算月份不得早于当前月")
     if body.scope == "category":
         cat = db.get(Category, body.category_id)
         if cat is None or cat.deleted_at is not None:

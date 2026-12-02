@@ -1,6 +1,7 @@
 """应用配置：全部通过环境变量 / .env 覆盖，不含任何密钥默认值（仅本地开发默认）。"""
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,14 @@ class Settings(BaseSettings):
     app_tz: str = "Asia/Shanghai"
 
     database_url: str = "postgresql+psycopg://csaifm:csaifm@localhost:5433/csaifm"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_db_driver(cls, v: str) -> str:
+        """Railway/云厂商注入的 postgresql:// 补上 psycopg3 驱动，避免 SQLAlchemy 找不到 psycopg2。"""
+        if isinstance(v, str) and v.startswith(("postgresql://", "postgres://")):
+            return "postgresql+psycopg://" + v.split("://", 1)[1]
+        return v
 
     jwt_secret: str = "dev-only-secret-please-change-32bytes-minimum"
     jwt_algorithm: str = "HS256"

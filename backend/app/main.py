@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from .api import ai, analytics, auth, bills, budgets, categories, goals, notifications, profile, reports
 from .core.config import get_settings
+from .core.ratelimit import RateLimitMiddleware, configured_per_minute
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -28,6 +29,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 全局限流：仅限制写操作，阈值可用 RATE_LIMIT_PER_MINUTE 调整，0 关闭
+app.add_middleware(RateLimitMiddleware, per_minute=configured_per_minute())
 
 
 @app.exception_handler(RequestValidationError)

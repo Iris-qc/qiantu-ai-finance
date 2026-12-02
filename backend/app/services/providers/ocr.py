@@ -3,6 +3,8 @@ import base64
 
 import httpx
 
+from .http_retry import post_with_retry
+
 _PROMPT = """你是票据识别助手。识别这张购物小票/订单截图/电子账单图片中的文字，原样输出所有可见文字（每行一条），不要解释。"""
 
 
@@ -10,7 +12,7 @@ def ocr_image(base_url: str, api_key: str, model: str, image_bytes: bytes,
               mime: str = "image/jpeg", timeout: float = 30.0) -> str:
     url = base_url.rstrip("/") + "/chat/completions"
     data_url = f"data:{mime};base64," + base64.b64encode(image_bytes).decode("ascii")
-    resp = httpx.post(
+    resp = post_with_retry(
         url,
         headers={"Authorization": f"Bearer {api_key}"},
         json={

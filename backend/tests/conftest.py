@@ -8,6 +8,12 @@ from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://csaifm:csaifm@localhost:5433/csaifm_test")
 os.environ.setdefault("AI_MODE", "demo")  # 测试固定演示模式，不依赖外部服务
+# 屏蔽开发者本机的外部服务配置，保证"未配置降级"类测试与本机 .env 无关
+for _k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
+           "SPEECH_API_BASE_URL", "SPEECH_API_KEY",
+           "OCR_API_BASE_URL", "OCR_API_KEY"):
+    os.environ[_k] = ""
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"  # 关闭限流，避免测试批量写操作触发429
 
 from app.core.deps import get_db  # noqa: E402
 from app.db.session import Base  # noqa: E402

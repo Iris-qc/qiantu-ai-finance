@@ -3,12 +3,14 @@ import json
 
 import httpx
 
+from .http_retry import post_with_retry
+
 
 def chat_json(base_url: str, api_key: str, model: str, *, system: str, user: str,
               timeout: float = 20.0) -> str:
     """请求返回 JSON 文本（要求模型输出纯 JSON）。"""
     url = base_url.rstrip("/") + "/chat/completions"
-    resp = httpx.post(
+    resp = post_with_retry(
         url,
         headers={"Authorization": f"Bearer {api_key}"},
         json={

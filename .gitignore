@@ -20,6 +20,7 @@ backend/exports/
 
 # 本地工具配置与 Word 临时锁文件
 .claude/
+.idea/
 ~$*
 
 # 学校提供的模板（仅本地参考，不入库）

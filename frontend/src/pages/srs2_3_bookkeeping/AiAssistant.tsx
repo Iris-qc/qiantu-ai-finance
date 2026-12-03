@@ -37,10 +37,13 @@ export default function AiAssistant() {
   const recorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
 
-  // 图片
+  // 图片：拍照与相册用两个独立 input。
+  // 不能只用一个带 capture="environment" 的 input——各手机 WebView 对该属性支持不一：
+  // 有的忽略它（显示拍照+相册菜单），有的严格遵守（只能拍照）。拆成两个入口后行为一致。
   const [imageBusy, setImageBusy] = useState(false)
   const [ocrText, setOcrText] = useState('')
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
 
   // 建议对话
   const [question, setQuestion] = useState('')
@@ -261,14 +264,21 @@ export default function AiAssistant() {
         {tab === 'image' && (
           <div className="flex gap8 wrap">
             <button className="btn btn-primary" disabled={imageBusy}
-                    onClick={() => fileInputRef.current?.click()}>
-              <Icon name="image" size={16} />
-              {imageBusy ? '识别中…' : '选择图片'}
+                    onClick={() => cameraInputRef.current?.click()}>
+              <Icon name="camera" size={16} />
+              拍照识别
             </button>
-            <input ref={fileInputRef} type="file" accept="image/*" capture="environment" hidden
+            <button className="btn btn-outline" disabled={imageBusy}
+                    onClick={() => galleryInputRef.current?.click()}>
+              <Icon name="image" size={16} />
+              从相册选
+            </button>
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden
+                   onChange={(e) => void onImagePicked(e)} />
+            <input ref={galleryInputRef} type="file" accept="image/*" hidden
                    onChange={(e) => void onImagePicked(e)} />
             <span className="muted small" style={{ alignSelf: 'center' }}>
-              上传小票/账单截图，识别结果生成可编辑草稿
+              {imageBusy ? '识别中…' : '上传小票/账单截图，识别结果生成可编辑草稿'}
             </span>
           </div>
         )}

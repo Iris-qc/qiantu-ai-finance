@@ -22,21 +22,30 @@ export default function Dashboard() {
     const month = thisMonth()
     const start = `${month}-01`
     let cancelled = false
-    Promise.all([
-      analyticsApi.summary(start, todayStr()),
-      budgetApi.overview(month),
-      billApi.list({ page: 1, page_size: 5 }),
-      notificationApi.list(),
-    ])
-      .then(([s, b, r, n]) => {
-        if (cancelled) return
-        setSummary(s)
-        setBudget(b)
-        setRecent(r)
-        setUnread(n.unread_count)
-      })
-      .catch((e) => { if (!cancelled) setListErr(e instanceof Error ? e.message : '加载失败') })
-    return () => { cancelled = true }
+    const load = () => {
+      Promise.all([
+        analyticsApi.summary(start, todayStr()),
+        budgetApi.overview(month),
+        billApi.list({ page: 1, page_size: 5 }),
+        notificationApi.list(),
+      ])
+        .then(([s, b, r, n]) => {
+          if (cancelled) return
+          setSummary(s)
+          setBudget(b)
+          setRecent(r)
+          setUnread(n.unread_count)
+          setListErr('')
+        })
+        .catch((e) => { if (!cancelled) setListErr(e instanceof Error ? e.message : '加载失败') })
+    }
+    load()
+    // 账单变动后同步刷新，无需退出重进
+    window.addEventListener('csaifm:data-changed', load)
+    return () => {
+      cancelled = true
+      window.removeEventListener('csaifm:data-changed', load)
+    }
   }, [])
 
   if (loading) return <Loading />

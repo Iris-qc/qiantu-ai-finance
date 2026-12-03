@@ -58,6 +58,15 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(code, message, res.status, body?.detail?.fields)
 }
 
+/** 写操作成功后广播数据变更，资产/统计/通知等模块据此刷新，避免必须退出重进。 */
+function notifyDataChanged(path: string, options: RequestInit): void {
+  const method = (options.method || 'GET').toUpperCase()
+  if (method === 'GET' || method === 'HEAD') return
+  // 认证类接口不触发业务数据刷新（登录时会由 token 变化统一触发）
+  if (path.startsWith('/auth/')) return
+  window.dispatchEvent(new CustomEvent('csaifm:data-changed'))
+}
+
 export async function request<T>(path: string, options: RequestInit = {}, query?: Query): Promise<T> {
   const token = getToken()
   const headers: Record<string, string> = { ...(options.headers as Record<string, string>) }
@@ -65,7 +74,10 @@ export async function request<T>(path: string, options: RequestInit = {}, query?
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const res = await fetch(buildUrl(path, query), { ...options, headers })
-  if (res.status === 204) return undefined as T
+  if (res.status === 204) {
+    notifyDataChanged(path, options)
+    return undefined as T
+  }
   if (!res.ok) {
     if (res.status === 401) {
       // token 失效/过期：清除并回到登录页
@@ -74,7 +86,9 @@ export async function request<T>(path: string, options: RequestInit = {}, query?
     }
     throw await parseError(res)
   }
-  return (await res.json()) as T
+  const data = (await res.json()) as T
+  notifyDataChanged(path, options)
+  return data
 }
 
 export const api = {

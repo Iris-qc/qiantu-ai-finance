@@ -67,6 +67,7 @@ export type IconName =
   | 'moon'
   | 'monitor'
   | 'mic'
+  | 'camera'
   | 'image'
   | 'send'
   | 'square'
@@ -450,6 +451,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <rect x="9" y="2" width="6" height="12" rx="3" />
       <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.5" />
     </>
   ),
   image: (

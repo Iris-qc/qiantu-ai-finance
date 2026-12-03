@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext'
 import { ProfileProvider, useProfile } from './auth/ProfileContext'
 import { ToastProvider } from './components/Toast'
 import UpdatePrompt from './components/UpdatePrompt'
+import PwaUpdatePrompt from './components/PwaUpdatePrompt'
 import { ErrorBox, Loading } from './components/ui'
 import Layout from './components/Layout'
 import Login from './pages/srs1_identity/Login'
@@ -46,6 +47,7 @@ export default function App() {
         <ProfileProvider>
           <BrowserRouter>
             <UpdatePrompt />
+            <PwaUpdatePrompt />
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />

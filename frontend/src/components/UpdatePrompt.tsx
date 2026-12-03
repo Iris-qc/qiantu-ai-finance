@@ -21,16 +21,25 @@ export default function UpdatePrompt() {
   const [err, setErr] = useState('')
   const autoChecked = useRef(false)
 
-  // 启动后延迟检查，避开首屏接口请求高峰
+  // 启动后延迟检查，避开首屏接口请求高峰。
+  // 失败不能永久放弃：首次失败后隔 15 秒重试一次，否则用户永远看不到新版本提示。
   useEffect(() => {
     if (!isNativeApp() || autoChecked.current) return
     autoChecked.current = true
-    const timer = setTimeout(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const run = () => {
       checkForUpdate()
         .then((r) => { if (r) setLatest(r.latest) })
-        .catch(() => { /* 静默失败，不影响使用 */ })
-    }, 2000)
-    return () => clearTimeout(timer)
+        .catch(() => {
+          // 自动检查静默重试，不打扰用户；手动检查会展示具体原因
+          if (!retryTimer) retryTimer = setTimeout(run, 15000)
+        })
+    }
+    const timer = setTimeout(run, 2000)
+    return () => {
+      clearTimeout(timer)
+      if (retryTimer) clearTimeout(retryTimer)
+    }
   }, [])
 
   // 设置页「检查更新」按钮
@@ -45,7 +54,7 @@ export default function UpdatePrompt() {
           if (r) setLatest(r.latest)
           else toast('已是最新版本', 'success')
         })
-        .catch(() => toast('检查更新失败，请稍后重试', 'error'))
+        .catch((e) => toast(e instanceof Error ? e.message : '检查更新失败，请稍后重试', 'error'))
     }
     window.addEventListener('csaifm:check-update', handler)
     return () => window.removeEventListener('csaifm:check-update', handler)

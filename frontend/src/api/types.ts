@@ -252,6 +252,33 @@ export interface AdviceOut {
   basis: AdviceBasis[]
   warnings: string[]
   disclaimer: string
+  session_id: number
+  session_title: string
+  question: string
+}
+
+/** AI 消费建议会话（服务端按账号存储） */
+export interface ChatSessionSummary {
+  id: number
+  title: string
+  message_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessageApi {
+  id: number
+  role: 'user' | 'bot'
+  text: string
+  basis: AdviceBasis[] | null
+  warnings: string[] | null
+  disclaimer: string | null
+  mode: string | null
+  created_at: string
+}
+
+export interface ChatSessionDetail extends ChatSessionSummary {
+  messages: ChatMessageApi[]
 }
 
 export interface ApiErrorBody {

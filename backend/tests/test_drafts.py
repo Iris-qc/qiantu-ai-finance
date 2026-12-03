@@ -95,3 +95,78 @@ def test_advice_uses_real_data_only(client, user1):
     assert len(body["basis"]) >= 3
     assert any("当前资产" in b["label"] for b in body["basis"])
     assert "仅供理财参考" in body["disclaimer"]
+
+
+def test_advice_history_persisted_and_shared(client, user1):
+    """问答落库：同一账号换设备（新请求）也能读到同一份历史。"""
+    token = user1["token"]
+    h = auth_header(token)
+    r = client.post("/api/ai/advice", json={"question": "本月哪类支出最多？"}, headers=h)
+    assert r.status_code == 200
+    sid = r.json()["session_id"]
+    assert r.json()["session_title"].startswith("本月哪类支出最多")
+
+    sessions = client.get("/api/ai/advice/sessions", headers=h).json()
+    assert len(sessions) == 1
+    assert sessions[0]["id"] == sid
+    assert sessions[0]["message_count"] == 2
+
+    detail = client.get(f"/api/ai/advice/sessions/{sid}", headers=h).json()
+    roles = [m["role"] for m in detail["messages"]]
+    assert roles == ["user", "bot"]
+    assert detail["messages"][1]["disclaimer"]
+
+    # 续聊同一会话
+    r2 = client.post("/api/ai/advice",
+                     json={"question": "那要怎么省？", "session_id": sid}, headers=h)
+    assert r2.status_code == 200
+    assert r2.json()["session_id"] == sid
+    detail = client.get(f"/api/ai/advice/sessions/{sid}", headers=h).json()
+    assert len(detail["messages"]) == 4
+
+    # 换设备：重新登录拿新 token，仍能看到同一条会话
+    relogin = client.post("/api/auth/login",
+                          json={"username": "alice", "password": "Passw0rd123"})
+    assert relogin.status_code == 200
+    h2 = auth_header(relogin.json()["access_token"])
+    again = client.get("/api/ai/advice/sessions", headers=h2).json()
+    assert [s["id"] for s in again] == [sid]
+
+
+def test_advice_history_isolated_between_users(client, user1, user2):
+    h1 = auth_header(user1["token"])
+    r = client.post("/api/ai/advice", json={"question": "这个月花了多少？"}, headers=h1)
+    sid = r.json()["session_id"]
+
+    h2 = auth_header(user2["token"])
+    assert client.get("/api/ai/advice/sessions", headers=h2).json() == []
+    assert client.get(f"/api/ai/advice/sessions/{sid}", headers=h2).status_code == 404
+    assert client.delete(f"/api/ai/advice/sessions/{sid}", headers=h2).status_code == 404
+
+    # 也不能往别人的会话里追加
+    r2 = client.post("/api/ai/advice",
+                     json={"question": "你好", "session_id": sid}, headers=h2)
+    assert r2.status_code == 404
+
+
+def test_advice_history_delete_and_import(client, user1):
+    h = auth_header(user1["token"])
+    r = client.post("/api/ai/advice", json={"question": "怎么存钱？"}, headers=h)
+    sid = r.json()["session_id"]
+
+    assert client.delete(f"/api/ai/advice/sessions/{sid}", headers=h).status_code == 204
+    assert client.get("/api/ai/advice/sessions", headers=h).json() == []
+
+    imported = client.post("/api/ai/advice/sessions/import", headers=h, json={
+        "title": "旧记录",
+        "messages": [
+            {"role": "user", "text": "本机旧问题"},
+            {"role": "bot", "text": "本机旧回答", "basis": [{"label": "当前资产", "value": "100 元"}]},
+        ],
+    })
+    assert imported.status_code == 201
+    new_id = imported.json()["id"]
+    detail = client.get(f"/api/ai/advice/sessions/{new_id}", headers=h).json()
+    assert detail["title"] == "旧记录"
+    assert [m["role"] for m in detail["messages"]] == ["user", "bot"]
+    assert detail["messages"][1]["basis"][0]["label"] == "当前资产"

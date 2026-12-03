@@ -39,6 +39,7 @@ def _clean():
     """每个用例前清空业务表（保留内置分类）。"""
     with engine.begin() as conn:
         for t in ("notifications", "reports", "goals", "budgets", "bills",
+                  "ai_chat_messages", "ai_chat_sessions",
                   "profiles", "password_reset_codes", "categories", "users"):
             conn.execute(text(f'TRUNCATE "{t}" RESTART IDENTITY CASCADE'))
     with TestSession() as db:

@@ -2,6 +2,7 @@
 import { api } from './client'
 import type {
   AdviceOut, BillListOut, BillOut, BudgetOverviewOut, CategoryOut, CategoryStatsOut,
+  ChatSessionDetail, ChatSessionSummary,
   DraftConfirmOut, GoalListOut, GoalOut, NlParseOut, NotificationListOut, NotificationOut,
   OcrParseOut, ProfileOut, ReportListOut, ReportOut, ReportPeriodsOut, SpeechParseOut,
   SummaryOut, TokenOut, TrendOut, UserOut,
@@ -140,5 +141,19 @@ export const aiApi = {
   parseImage: (file: File) => api.upload<OcrParseOut>('/ai/drafts/image', file),
   confirm: (body: { source: 'nlp' | 'voice' | 'ocr'; items: unknown[] }) =>
     api.post<DraftConfirmOut>('/ai/drafts/confirm', body),
-  advice: (question: string) => api.post<AdviceOut>('/ai/advice', { question }),
+  advice: (question: string, sessionId?: number) =>
+    api.post<AdviceOut>('/ai/advice', { question, session_id: sessionId ?? null }),
+  // 消费建议历史（服务端按账号存，换设备同步）
+  adviceSessions: () => api.get<ChatSessionSummary[]>('/ai/advice/sessions'),
+  adviceSession: (id: number) => api.get<ChatSessionDetail>(`/ai/advice/sessions/${id}`),
+  createAdviceSession: () => api.post<ChatSessionSummary>('/ai/advice/sessions', {}),
+  deleteAdviceSession: (id: number) => api.delete<void>(`/ai/advice/sessions/${id}`),
+  importAdviceSession: (body: {
+    title?: string | null
+    messages: {
+      role: 'user' | 'bot'; text: string
+      basis?: { label: string; value: string }[] | null
+      warnings?: string[] | null; disclaimer?: string | null; mode?: string | null
+    }[]
+  }) => api.post<ChatSessionSummary>('/ai/advice/sessions/import', body),
 }

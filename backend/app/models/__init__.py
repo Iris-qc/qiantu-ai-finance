@@ -11,6 +11,7 @@ from .srs2_3_bookkeeping.bill import Bill
 from .srs2_3_bookkeeping.category import Category
 from .srs5_budget.budget import Budget
 from .srs6_reports.report import Report
+from .srs7_ai.chat import AiChatMessage, AiChatSession
 from .srs8_goals.goal import Goal
 from .srs9_notifications.notification import Notification
 
@@ -22,6 +23,7 @@ _ALIAS = {
     "category": "app.models.srs2_3_bookkeeping.category",
     "budget": "app.models.srs5_budget.budget",
     "report": "app.models.srs6_reports.report",
+    "ai_chat": "app.models.srs7_ai.chat",
     "goal": "app.models.srs8_goals.goal",
     "notification": "app.models.srs9_notifications.notification",
 }
@@ -36,6 +38,8 @@ __all__ = [
     "Category",
     "Budget",
     "Report",
+    "AiChatSession",
+    "AiChatMessage",
     "Goal",
     "Notification",
 ]

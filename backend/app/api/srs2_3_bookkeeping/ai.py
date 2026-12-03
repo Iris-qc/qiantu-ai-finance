@@ -4,13 +4,15 @@
 任何草稿的失败、取消或字段缺失都不会改变正式账单、资产和预算。
 """
 from fastapi import APIRouter, Depends, UploadFile
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ...core.config import get_settings
 from ...core.deps import get_current_user, get_db
-from ...core.errors import biz_error, unconfigured
-from ...models import Bill, User
-from ...schemas.srs2_3_bookkeeping.ai import (AdviceIn, AdviceOut, DraftConfirmIn, DraftConfirmOut,
+from ...core.errors import biz_error, not_found, unconfigured
+from ...models import AiChatMessage, AiChatSession, Bill, User
+from ...schemas.srs2_3_bookkeeping.ai import (AdviceIn, AdviceOut, ChatMessageOut, ChatSessionDetailOut,
+                          ChatSessionImportIn, ChatSessionOut, DraftConfirmIn, DraftConfirmOut,
                           DraftItem, NlParseIn, NlParseOut, OcrParseOut, SpeechParseOut)
 from ...services import ai_advice, anomalies, budgets, parsing
 from ...services.providers import ocr, speech
@@ -168,7 +170,123 @@ def confirm_drafts(body: DraftConfirmIn, user: User = Depends(get_current_user),
     return DraftConfirmOut(created=created_ids)
 
 
+def _session_title(question: str) -> str:
+    """用提问首句做会话标题，过长截断。"""
+    q = " ".join(question.split())
+    return q[:22] + ("…" if len(q) > 22 else "")
+
+
+def _owned_session(db: Session, user: User, session_id: int) -> AiChatSession:
+    s = db.get(AiChatSession, session_id)
+    if s is None or s.user_id != user.id:
+        raise not_found("对话不存在或已删除")
+    return s
+
+
+def _session_out(db: Session, s: AiChatSession) -> ChatSessionOut:
+    count = db.execute(
+        select(func.count(AiChatMessage.id)).where(AiChatMessage.session_id == s.id)
+    ).scalar_one()
+    return ChatSessionOut(id=s.id, title=s.title, message_count=count,
+                          created_at=s.created_at, updated_at=s.updated_at)
+
+
+@router.get("/advice/sessions", response_model=list[ChatSessionOut])
+def list_advice_sessions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """当前账号的全部对话，按最近更新倒序。换设备登录看到的是同一份。"""
+    rows = db.execute(
+        select(AiChatSession, func.count(AiChatMessage.id))
+        .outerjoin(AiChatMessage, AiChatMessage.session_id == AiChatSession.id)
+        .where(AiChatSession.user_id == user.id)
+        .group_by(AiChatSession.id)
+        .order_by(AiChatSession.updated_at.desc())
+        .limit(200)
+    ).all()
+    return [ChatSessionOut(id=s.id, title=s.title, message_count=c,
+                           created_at=s.created_at, updated_at=s.updated_at)
+            for s, c in rows]
+
+
+@router.post("/advice/sessions", response_model=ChatSessionOut, status_code=201)
+def create_advice_session(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """先建一个空会话，用户提问后自动补标题。"""
+    s = AiChatSession(user_id=user.id, title="新对话")
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return _session_out(db, s)
+
+
+@router.post("/advice/sessions/import", response_model=ChatSessionOut, status_code=201)
+def import_advice_session(body: ChatSessionImportIn, user: User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    """导入浏览器本地存量记录（一次性迁移，不重新调用 AI）。"""
+    title = (body.title or "").strip() or next(
+        (m.text for m in body.messages if m.role == "user"), "历史对话")
+    s = AiChatSession(user_id=user.id, title=title[:120])
+    db.add(s)
+    db.flush()
+    for m in body.messages:
+        db.add(AiChatMessage(
+            session_id=s.id, user_id=user.id, role=m.role, text=m.text[:8000],
+            basis=[b.model_dump() for b in m.basis] if m.basis else None,
+            warnings=m.warnings, disclaimer=m.disclaimer, mode=m.mode,
+        ))
+    db.commit()
+    db.refresh(s)
+    return _session_out(db, s)
+
+
+@router.get("/advice/sessions/{session_id}", response_model=ChatSessionDetailOut)
+def get_advice_session(session_id: int, user: User = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    s = _owned_session(db, user, session_id)
+    msgs = db.execute(
+        select(AiChatMessage).where(AiChatMessage.session_id == s.id)
+        .order_by(AiChatMessage.id.asc())
+    ).scalars().all()
+    base = _session_out(db, s)
+    return ChatSessionDetailOut(
+        **base.model_dump(),
+        messages=[ChatMessageOut(
+            id=m.id, role=m.role, text=m.text,
+            basis=m.basis, warnings=m.warnings,
+            disclaimer=m.disclaimer, mode=m.mode, created_at=m.created_at,
+        ) for m in msgs],
+    )
+
+
+@router.delete("/advice/sessions/{session_id}", status_code=204)
+def delete_advice_session(session_id: int, user: User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    s = _owned_session(db, user, session_id)
+    db.execute(delete(AiChatMessage).where(AiChatMessage.session_id == s.id))
+    db.delete(s)
+    db.commit()
+
+
 @router.post("/advice", response_model=AdviceOut)
 def advice(body: AdviceIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """提问并落库：同一会话续聊，问答都存服务端，多设备一致。"""
+    session = _owned_session(db, user, body.session_id) if body.session_id is not None else None
+
     result = ai_advice.advise(db, user.id, body.question)
-    return AdviceOut(**result)
+
+    if session is None:
+        session = AiChatSession(user_id=user.id, title=_session_title(body.question))
+        db.add(session)
+        db.flush()
+    elif session.title in ("新对话", ""):
+        session.title = _session_title(body.question)
+
+    session.updated_at = timeutil.now()
+    db.add(AiChatMessage(session_id=session.id, user_id=user.id, role="user",
+                         text=body.question))
+    db.add(AiChatMessage(session_id=session.id, user_id=user.id, role="bot",
+                         text=result["answer"], basis=result["basis"],
+                         warnings=result["warnings"], disclaimer=result["disclaimer"],
+                         mode=result["mode"]))
+    db.commit()
+    db.refresh(session)
+    return AdviceOut(**result, session_id=session.id, session_title=session.title,
+                     question=body.question)

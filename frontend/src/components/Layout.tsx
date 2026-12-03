@@ -8,6 +8,8 @@ import { BrandMark, Icon } from './Icon'
 import type { IconName } from './Icon'
 import NavDrawer from './NavDrawer'
 import type { NavGroup } from './NavDrawer'
+import MoreSheet from './MoreSheet'
+import type { MoreItem } from './MoreSheet'
 
 interface NavItem {
   to: string
@@ -22,7 +24,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/', label: '首页', icon: 'home', mobile: true },
       { to: '/bills', label: '账单', icon: 'receipt', mobile: true },
-      { to: '/budgets', label: '预算', icon: 'wallet', mobile: true },
+      { to: '/budgets', label: '预算', icon: 'wallet', mobile: false },
       { to: '/analytics', label: '分析', icon: 'chart', mobile: true },
     ],
   },
@@ -79,6 +81,7 @@ export default function Layout() {
   const current = NAV.find((n) => n.to === location.pathname)
   const initial = user?.username.slice(0, 1).toUpperCase() ?? '?'
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   // 抽屉里展示全部功能，提醒带未读角标
   const drawerGroups: NavGroup[] = NAV_GROUPS.map((g) => ({
@@ -88,6 +91,15 @@ export default function Layout() {
       badge: n.to === '/notifications' && unread > 0 ? unread : undefined,
     })),
   }))
+
+  // 底部栏未展示的功能收进「更多」，当前页在其中的话「更多」高亮
+  const moreItems: MoreItem[] = NAV.filter((n) => !n.mobile).map((n) => ({
+    to: n.to,
+    label: n.label,
+    icon: n.icon,
+    badge: n.to === '/notifications' && unread > 0 ? unread : undefined,
+  }))
+  const inMore = moreItems.some((n) => n.to === location.pathname)
 
   // 切换页面后回到顶部，避免从首页快捷入口进入 AI 助手时停在半屏
   useEffect(() => {
@@ -209,7 +221,23 @@ export default function Layout() {
             <span className="bottom-label">{n.label}</span>
           </NavLink>
         ))}
+        <button
+          type="button"
+          className={`bottom-link ${inMore ? 'active' : ''}`}
+          aria-label="更多功能"
+          onClick={() => setMoreOpen(true)}
+        >
+          <span className="bottom-icon"><Icon name="more-horizontal" size={20} /></span>
+          <span className="bottom-label">更多</span>
+        </button>
       </nav>
+
+      <MoreSheet
+        open={moreOpen}
+        items={moreItems}
+        currentPath={location.pathname}
+        onClose={() => setMoreOpen(false)}
+      />
 
       <NavDrawer
         open={drawerOpen}

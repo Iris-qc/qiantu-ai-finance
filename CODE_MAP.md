@@ -17,7 +17,7 @@
 | SRS-5.1/5.2 | 预算设置、预警与超支预测 | srs5_budget/budgets.py | srs5_budget/budgets.py | srs5_budget/budget.py | srs5_budget/budget.py | srs5_budget/Budgets |
 | SRS-6.1 | 消费数据分析 | srs6_reports/analytics.py | — | — | srs6_reports/analytics.py | srs6_reports/Analytics |
 | SRS-6.2/6.3/6.4 | 报告、PDF导出、历史报告 | srs6_reports/reports.py | srs6_reports/reports.py | srs6_reports/report.py | srs6_reports/report.py | srs6_reports/Reports |
-| SRS-7.1 | AI财务助手 | srs2_3_bookkeeping/ai.py | srs7_ai/ai_advice.py·providers/llm.py | — | srs2_3_bookkeeping/ai.py | srs2_3_bookkeeping/AiAssistant |
+| SRS-7.1 | AI财务助手 | srs2_3_bookkeeping/ai.py | srs7_ai/ai_advice.py·providers/llm.py | srs7_ai/chat.py（会话与消息） | srs2_3_bookkeeping/ai.py | srs2_3_bookkeeping/AiAssistant·components/AdviceSidebar |
 | SRS-8.1/8.2 | 储蓄目标与进度 | srs8_goals/goals.py | srs8_goals/goals.py | srs8_goals/goal.py | srs8_goals/goal.py | srs8_goals/Goals |
 | SRS-9.1 | 异常消费提醒 | srs9_notifications/notifications.py | srs9_alerts/anomalies.py | srs9_notifications/notification.py | srs9_notifications/notification.py | srs9_notifications/Notifications |
 | 通知中心 | 三类提醒统一入口 | srs9_notifications/notifications.py | services/notify.py | srs9_notifications/notification.py | srs9_notifications/notification.py | components/Layout |
@@ -43,7 +43,7 @@
 | SRS-6.2.0 | 月度/学期报告 | 基础 | services/srs6_reports/reports.py | 已实现 |
 | SRS-6.3.0 | 报告导出PDF | 扩展 | services/srs6_reports/reports.py（reportlab） | 已实现 |
 | SRS-6.4.0 | 历史报告查看与下载 | 扩展 | api/srs6_reports/reports.py | 已实现 |
-| SRS-7.1.0 | AI财务助手 | 基础 | services/srs7_ai/ai_advice.py·providers/llm.py | 已实现（GLM-5.3-Flash，关键依据与数字校验均用系统真实值） |
+| SRS-7.1.0 | AI财务助手 | 基础 | services/srs7_ai/ai_advice.py·providers/llm.py·models/srs7_ai/chat.py | 已实现（GLM-5.3-Flash，关键依据与数字校验均用系统真实值；会话历史按账号存服务端，多设备同步） |
 | SRS-8.1.0 | 储蓄目标管理 | 基础 | api/srs8_goals/goals.py·models/srs8_goals/goal.py | 已实现 |
 | SRS-8.2.0 | 查看储蓄目标进度 | 基础 | services/srs8_goals/goals.py | 已实现 |
 | SRS-9.1.0 | 异常消费提醒 | 基础 | services/srs9_alerts/anomalies.py·services/notify.py | 已实现 |

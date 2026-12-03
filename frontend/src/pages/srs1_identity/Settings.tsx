@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { useProfile } from '../../auth/ProfileContext'
 import { authApi, categoryApi, profileApi } from '../../api/endpoints'
@@ -344,16 +344,6 @@ export default function Settings() {
           ))}
         </div>
         <p className="small muted mt16">点击「管理」后可修改或删除自定义分类；内置分类不可修改。删除后历史账单仍显示原分类名称。</p>
-      </Card>
-
-      {/* 更多功能（移动端入口） */}
-      <Card title="更多功能" icon="menu" className="mobile-links-card">
-        <div className="grid grid-2">
-          <Link className="btn btn-outline" to="/goals"><Icon name="target" size={16} />储蓄目标</Link>
-          <Link className="btn btn-outline" to="/notifications"><Icon name="bell" size={16} />提醒</Link>
-          <Link className="btn btn-outline" to="/reports"><Icon name="file-text" size={16} />报告</Link>
-          <Link className="btn btn-outline" to="/ai"><Icon name="sparkles" size={16} />AI 助手</Link>
-        </div>
       </Card>
 
       {/* 关于与更新 */}

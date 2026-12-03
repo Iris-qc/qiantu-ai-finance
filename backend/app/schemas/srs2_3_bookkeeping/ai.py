@@ -58,6 +58,7 @@ class DraftConfirmOut(BaseModel):
 
 class AdviceIn(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+    session_id: int | None = Field(default=None, description="续聊时传入；不传则新建会话")
 
 
 class AdviceBasis(BaseModel):
@@ -71,3 +72,45 @@ class AdviceOut(BaseModel):
     basis: list[AdviceBasis]
     warnings: list[str]
     disclaimer: str
+    session_id: int
+    session_title: str
+    question: str
+
+
+class ChatMessageOut(BaseModel):
+    id: int
+    role: str  # user | bot
+    text: str
+    basis: list[AdviceBasis] | None = None
+    warnings: list[str] | None = None
+    disclaimer: str | None = None
+    mode: str | None = None
+    created_at: datetime
+
+
+class ChatSessionOut(BaseModel):
+    """侧边栏列表项：不带完整消息，只给标题和条数。"""
+    id: int
+    title: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatSessionDetailOut(ChatSessionOut):
+    messages: list[ChatMessageOut]
+
+
+class ChatMessageImportIn(BaseModel):
+    role: str = Field(pattern="^(user|bot)$")
+    text: str = Field(min_length=1, max_length=8000)
+    basis: list[AdviceBasis] | None = None
+    warnings: list[str] | None = None
+    disclaimer: str | None = None
+    mode: str | None = None
+
+
+class ChatSessionImportIn(BaseModel):
+    """把浏览器本地存量的旧记录一次性导入服务端。"""
+    title: str | None = Field(default=None, max_length=120)
+    messages: list[ChatMessageImportIn] = Field(min_length=1, max_length=300)

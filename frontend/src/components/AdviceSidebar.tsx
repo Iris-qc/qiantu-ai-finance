@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import type { ChatMsg } from '../pages/srs2_3_bookkeeping/AiAssistant'
 
 export interface ChatSession {
-  id: string
+  id: number
   title: string
   messages: ChatMsg[]
   createdAt: number
@@ -14,12 +14,12 @@ export interface ChatSession {
 interface Props {
   open: boolean
   sessions: ChatSession[]
-  currentId: string
+  currentId: number | null
   userEmail?: string
   onClose: () => void
-  onSelect: (id: string) => void
+  onSelect: (id: number) => void
   onCreate: () => void
-  onDelete: (id: string) => void
+  onDelete: (id: number) => void
 }
 
 type Group = '今天' | '昨天' | '7天内' | '30天内' | '更早'

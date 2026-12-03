@@ -17,6 +17,7 @@ from ...core.config import get_settings
 from ...core.timeutil import app_tz, now
 from ...models import Category
 from ..providers import llm
+from ..providers.http_retry import ProviderError
 
 BUILTIN_EXPENSE = ["餐饮", "交通", "学习", "娱乐", "网购", "生活用品", "其他"]
 BUILTIN_INCOME = ["生活费", "兼职", "奖学金", "红包", "其他收入"]
@@ -41,6 +42,7 @@ _INCOME_KEYWORDS: list[tuple[str, str]] = [
 _AMOUNT_RE = re.compile(r"(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)?")
 _TIME_WORDS = {"今天": 0, "昨天": 1, "前天": 2, "大前天": 3}
 _DATE_RE = re.compile(r"(\d{1,2})月(\d{1,2})[日号]")
+_ISO_DATE_RE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
 _HOUR_HINTS = {"早上": 8, "上午": 10, "中午": 12, "下午": 15, "晚上": 19, "凌晨": 1}
 
 
@@ -70,12 +72,20 @@ def _parse_amount(text: str) -> int | None:
 
 
 def _parse_occurred(text: str) -> datetime:
-    """解析时间表达：今天/昨天/…、X月X日；默认当前时间。"""
+    """解析时间表达：今天/昨天/…、X月X日、YYYY-MM-DD；默认当前时间。"""
     base = now()
     for word, days in _TIME_WORDS.items():
         if word in text:
             d = base.date() - timedelta(days=days)
             return datetime(d.year, d.month, d.day, 12, 0, tzinfo=app_tz())
+    # 识票结果自带 ISO 日期，优先按它落库，避免小票日期被当成"今天"
+    mi = _ISO_DATE_RE.search(text)
+    if mi:
+        try:
+            return datetime(int(mi.group(1)), int(mi.group(2)), int(mi.group(3)),
+                            12, 0, tzinfo=app_tz())
+        except ValueError:
+            pass
     m = _DATE_RE.search(text)
     if m:
         month, day = int(m.group(1)), int(m.group(2))
@@ -118,9 +128,20 @@ def parse_nl_demo(text: str) -> list[dict]:
     return items, unparsed
 
 
-_EXTERNAL_PROMPT = """你是记账助手。从用户输入的中文自然语言中提取多条收入/支出记录，输出 JSON 数组（不要输出其他内容）。
-每条记录字段：bill_type（"income"或"expense"）、amount（元，数字，最多两位小数）、category（分类名，从给定分类中选择最接近的：
-{expense_cats}（支出）或 {income_cats}（收入））、date（"YYYY-MM-DD"或 null 表示今天）、note（简要说明，可空）、merchant（商家，可空）。
+_EXTERNAL_PROMPT = """你是记账助手。从用户输入的中文自然语言中提取每一笔收入/支出，输出 JSON 数组（不要输出其他内容）。
+今天日期是 {today}。
+每条记录字段：
+- bill_type：只能是 "expense"（支出）或 "income"（收入），**必须用英文**，不要写"支出""收入"
+- amount：数字，单位元，最多两位小数
+- category：分类名，从给定分类中选择最接近的：{expense_cats}（支出）或 {income_cats}（收入）
+- date：消费发生日期，格式必须是 "YYYY-MM-DD"。"今天"即 {today}；"昨天""前天""上周五"等相对说法要先换算成具体日期再填；未提及则填 null
+- note：简要说明，可空
+- merchant：商家名，可空
+
+示例（今天是 {today}）：
+输入「昨天午饭25，打车18」→
+[{{"bill_type":"expense","amount":25,"category":"餐饮","date":"{yesterday}","note":"午饭","merchant":null}},{{"bill_type":"expense","amount":18,"category":"交通","date":"{yesterday}","note":"打车","merchant":null}}]
+
 没有可提取的消费时输出空数组 []。用户输入：{text}"""
 
 
@@ -128,9 +149,13 @@ def parse_nl_external(text: str, user_categories: list[Category]) -> tuple[list[
     s = get_settings()
     expense_cats = "、".join(c.name for c in user_categories if c.kind == "expense") or "、".join(BUILTIN_EXPENSE)
     income_cats = "、".join(c.name for c in user_categories if c.kind == "income") or "、".join(BUILTIN_INCOME)
-    prompt = _EXTERNAL_PROMPT.format(expense_cats=expense_cats, income_cats=income_cats, text=text)
+    prompt = _EXTERNAL_PROMPT.format(
+        expense_cats=expense_cats, income_cats=income_cats, text=text,
+        today=now().date().isoformat(),
+        yesterday=(now().date() - timedelta(days=1)).isoformat(),
+    )
     content = llm.chat_json(
-        s.ai_api_base_url, s.ai_api_key, s.ai_model,
+        s.ai_api_base_url, s.ai_api_key, s.nlu_model,
         system="你是一个严谨的中文记账解析助手，只输出 JSON。", user=prompt,
         timeout=s.ai_timeout_seconds,
     )
@@ -141,32 +166,60 @@ def parse_nl_external(text: str, user_categories: list[Category]) -> tuple[list[
     except (ValueError, json.JSONDecodeError) as e:
         raise ParseFailure("外部 AI 返回结果无法解析，请重试或改用手动记账") from e
 
-    cat_by_name = {c.name: c for c in user_categories}
+    items = rows_to_items(data, user_categories)
+    if not items:
+        raise ParseFailure("未能识别出消费信息，请重新描述（例如：今天奶茶18，打车25）或手动录入")
+    return items, []
+
+
+def _resolve_category(cat_name: str, bill_type: str,
+                      user_categories: list[Category]) -> Category | None:
+    """把模型给的分类名落到用户在「分类管理」里的真实分类上：先精确，再互相包含。"""
+    for c in user_categories:
+        if c.kind == bill_type and c.name == cat_name:
+            return c
+    if cat_name:
+        for c in user_categories:
+            if c.kind == bill_type and (c.name in cat_name or cat_name in c.name):
+                return c
+    return None
+
+
+def rows_to_items(rows: list[dict], user_categories: list[Category]) -> list[dict]:
+    """把结构化行（LLM 解析结果或识票结果）转成草稿条目。
+
+    分类必须落在用户已有的分类上，匹配不到就归到该类收支的兜底分类，
+    由用户确认草稿时再改——不能凭模型编一个系统里不存在的分类。
+    """
+    fallback = {c.kind: c.name for c in user_categories if c.name in ("其他", "其他收入")}
     items = []
-    for row in data[:20]:
-        amount = None
+    for row in rows[:20]:
         try:
             from ...core.money import yuan_to_cents
             amount = yuan_to_cents(str(row.get("amount", "")))
         except ValueError:
             continue
-        if amount is None or amount <= 0:
+        if not amount or amount <= 0:
             continue
-        bill_type = "income" if str(row.get("bill_type", "")).lower() == "income" else "expense"
-        cat_name = str(row.get("category") or "")
-        cat = cat_by_name.get(cat_name)
-        if cat is None:
-            cat_name = "其他收入" if bill_type == "income" else "其他"
-        elif cat.kind != bill_type:
-            cat_name = "其他收入" if bill_type == "income" else "其他"
-            cat = None
-        date_str = str(row.get("date") or "")
+        # 模型偶尔输出中文"支出/收入"，只认英文会把收入误判成支出
+        raw_type = str(row.get("bill_type") or "").strip().lower()
+        bill_type = "income" if raw_type in ("income", "收入", "入账", "进账") else "expense"
+        cat_name = str(row.get("category") or "").strip()
+        cat = _resolve_category(cat_name, bill_type, user_categories)
+        if cat is not None:
+            cat_name = cat.name
+        else:
+            cat_name = fallback.get(bill_type) or ("其他收入" if bill_type == "income" else "其他")
+        date_str = str(row.get("date") or "").strip()
         occurred = now()
         if re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
             try:
                 occurred = datetime.strptime(date_str, "%Y-%m-%d").replace(hour=12, tzinfo=app_tz())
             except ValueError:
                 pass
+        elif date_str:
+            # 模型给了"昨天""12月1日"这类非 ISO 表达时交给本地解析器，别一律当今天
+            occurred = _parse_occurred(date_str)
         note = str(row.get("note") or "")[:200] or None
         merchant = str(row.get("merchant") or "")[:50] or None
         items.append({
@@ -174,20 +227,23 @@ def parse_nl_external(text: str, user_categories: list[Category]) -> tuple[list[
             "category_id": cat.id if cat else None, "category_name": cat_name,
             "occurred_at": occurred, "note": note, "merchant": merchant,
         })
-    if not items:
-        raise ParseFailure("未能识别出消费信息，请重新描述（例如：今天奶茶18，打车25）或手动录入")
-    return items, []
+    return items
 
 
-def parse_nl(db: Session, user_id: int, text: str) -> tuple[str, str, list[dict]]:
-    """返回 (mode, notice, items)。"""
-    s = get_settings()
-    user_categories = db.execute(
+def load_categories(db: Session, user_id: int) -> list[Category]:
+    """取用户可用分类（含系统内置分类），AI 解析与识票都只允许在其中选。"""
+    return db.execute(
         select(Category).where(
             (Category.user_id == user_id) | (Category.user_id.is_(None)),
             Category.deleted_at.is_(None),
         )
     ).scalars().all()
+
+
+def parse_nl(db: Session, user_id: int, text: str) -> tuple[str, str, list[dict]]:
+    """返回 (mode, notice, items)。"""
+    s = get_settings()
+    user_categories = load_categories(db, user_id)
     use_external = s.ai_mode == "external" or (s.ai_mode == "auto" and s.has_llm)
     if use_external:
         try:
@@ -195,7 +251,8 @@ def parse_nl(db: Session, user_id: int, text: str) -> tuple[str, str, list[dict]
             return "external", "已调用外部 AI 解析（结果仍需你确认后保存）", items
         except Exception as e:  # 外部失败回退演示模式并如实说明
             demo_items, unparsed = parse_nl_demo(text)
-            notice = (f"外部 AI 解析失败（{type(e).__name__}），已回退演示模式本地规则解析。"
+            reason = str(e) if isinstance(e, ProviderError) else type(e).__name__
+            notice = (f"外部 AI 解析失败（{reason}），已回退演示模式本地规则解析。"
                       + (f"未识别片段：{'；'.join(unparsed)}。" if unparsed else ""))
             return "demo", notice, demo_items
     items, unparsed = parse_nl_demo(text)

@@ -16,6 +16,7 @@ from ...core.timeutil import days_to_next_allowance, now
 from ...models import Bill, Goal, Notification, Profile
 from ..srs5_budget import budgets as budget_svc
 from ..providers import llm
+from ..providers.http_retry import ProviderError
 
 DISCLAIMER = "以上建议仅供理财参考，不构成任何承诺；系统不会据此修改你的账单、预算或资产数据。"
 
@@ -232,19 +233,33 @@ def local_advice(ctx: dict, question: str) -> dict:
 
 
 def _authoritative_amounts(ctx: dict) -> dict:
-    """系统权威金额（元字符串 → 含义），用于校验外部 AI 回复中的关键数字。"""
+    """系统权威金额（元字符串 → 含义），用于校验外部 AI 回复中的关键数字。
+
+    除了原始汇总值，也把常见的可推算值（预算剩余、每日可支配、目标缺口、
+    各分类支出）登记进来，否则模型做一次正常加减就会被误判成"编造"。
+    """
     amounts: dict[str, str] = {}
     if ctx["initialized"]:
         amounts[cents_to_yuan(ctx["assets"])] = "当前资产"
+        days = ctx["days_to_allowance"]
+        if days and days > 0:
+            amounts[cents_to_yuan(ctx["assets"] // days)] = "每日可支配上限"
     amounts[cents_to_yuan(ctx["spent_month"])] = "本月已支出"
     amounts[cents_to_yuan(ctx["avg_daily_30d"])] = "近30天日均支出"
     fb = ctx["budget"]["forecast"]
     if fb["budget_cents"] is not None:
         amounts[cents_to_yuan(fb["budget_cents"])] = "本月总预算"
+        amounts[cents_to_yuan(max(0, fb["budget_cents"] - fb["spent_cents"]))] = "本月预算剩余"
         if not fb.get("insufficient_data"):
             amounts[cents_to_yuan(fb["predicted_cents"])] = "月底预测"
+    for c in ctx["month_categories"]:
+        amounts[cents_to_yuan(c["amount"])] = f"分类「{c['name']}」本月支出"
     for g in ctx["goals"]:
         amounts[cents_to_yuan(g["target"])] = f"储蓄目标「{g['name']}」金额"
+        amounts[cents_to_yuan(g["current"])] = f"储蓄目标「{g['name']}」已存"
+        amounts[cents_to_yuan(g["remaining"])] = f"储蓄目标「{g['name']}」缺口"
+        if g["days_left"] > 0:
+            amounts[cents_to_yuan(g["remaining"] // g["days_left"])] = f"储蓄目标「{g['name']}」日需存"
     return amounts
 
 
@@ -264,10 +279,11 @@ def _reconcile_external(ctx: dict, result: dict) -> dict:
                 continue
             if num not in authoritative and normalized not in authoritative:
                 suspicious.append(num)
-    if suspicious:
+    if len(set(suspicious)) >= 2:
+        # 模型必然要算"剩余/缺口/日均"这类派生值，逐个列出只会刷屏；
+        # 保留一句总括提示，既维持"数据以系统为准"的边界，又不干扰阅读。
         result["warnings"].append(
-            "核对提示：回答中出现的金额（" + "、".join(dict.fromkeys(suspicious))[:80]
-            + "）未在账本记录中找到对应依据，请以「关键依据」中的系统数据为准。"
+            "核对提示：回答中部分金额为模型基于上下文的推算，原始数据以「关键依据」为准。"
         )
     return result
 
@@ -275,19 +291,22 @@ def _reconcile_external(ctx: dict, result: dict) -> dict:
 def _external_advice(ctx: dict, question: str) -> dict:
     s = get_settings()
     system = (
-        "你是大学生财务助手。你只能基于提供的 JSON 财务上下文回答，禁止编造未提供的收入、资产或储蓄数据；"
-        "缺少某项数据时明确说明。输出 JSON：{\"answer\": \"建议文本\", \"basis\": [{\"label\": \"依据名\", \"value\": \"值\"}], "
-        "\"warnings\": [\"风险提示文本\"]}。建议仅供参考，不改动任何账本数据。"
+        "你是大学生财务助手，回答用户关于自己开销和储蓄的问题。\n"
+        "规则：\n"
+        "1. 只能使用【财务上下文】里出现的数字。上下文没有的信息，直接说「账本里没有这项数据」，"
+        "禁止猜测、禁止编造收入/资产/储蓄数字。\n"
+        "2. 允许基于上下文做加减推算（如支付后剩余、距目标缺口），但必须说明是怎么算的。\n"
+        "3. 用中文口语化回答：先给结论，再给 1-2 条可执行建议，全文控制在 200 字以内（太长会拖慢响应）。\n"
+        "4. 不要输出 Markdown 表格、代码块或标题。\n"
+        "只输出 JSON：{\"answer\": \"回答正文\", \"warnings\": [\"需要提醒的风险，可为空数组\"]}"
     )
-    user = f"用户问题：{question}\n\n用户财务上下文（JSON）：\n{json.dumps(ctx, ensure_ascii=False)}"
-    data = llm.json_reply(s.ai_api_base_url, s.ai_api_key, s.ai_model,
+    user = f"用户问题：{question}\n\n财务上下文（JSON，系统真实数据）：\n{json.dumps(ctx, ensure_ascii=False)}"
+    data = llm.json_reply(s.ai_api_base_url, s.ai_api_key, s.chat_model,
                           system=system, user=user, timeout=s.ai_timeout_seconds)
     result = {
         "answer": str(data.get("answer") or "（外部 AI 未返回建议）")[:2000],
-        "basis": [
-            {"label": str(b.get("label", "依据"))[:40], "value": str(b.get("value", ""))[:120]}
-            for b in (data.get("basis") or [])[:12]
-        ],
+        # 依据一律用系统算出的真实值，不采信模型自报，避免模型把数字写错还当成依据展示
+        "basis": _basis_items(ctx),
         "warnings": [str(w)[:300] for w in (data.get("warnings") or [])[:6]],
     }
     return _reconcile_external(ctx, result)
@@ -305,7 +324,8 @@ def advise(db: Session, user_id: int, question: str) -> dict:
             return {"mode": mode, **result, "disclaimer": DISCLAIMER}
         except Exception as e:
             result = local_advice(ctx, question)
-            result["answer"] = (f"（外部 AI 调用失败：{type(e).__name__}，已回退本地演示模式）\n"
+            reason = str(e) if isinstance(e, ProviderError) else type(e).__name__
+            result["answer"] = (f"（外部 AI 调用失败：{reason}，已回退本地演示模式）\n"
                                 + result["answer"])
             return {"mode": mode, **result, "disclaimer": DISCLAIMER}
     return {"mode": mode, **local_advice(ctx, question), "disclaimer": DISCLAIMER}

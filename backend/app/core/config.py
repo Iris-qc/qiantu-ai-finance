@@ -44,9 +44,12 @@ class Settings(BaseSettings):
 
     # ---- 外部 AI 服务（不配置则走本地演示模式，接口会明确标注）----
     ai_mode: str = "auto"                       # auto | demo | external
-    ai_api_base_url: str = ""                   # OpenAI 兼容接口，如 https://api.openai.com/v1
+    ai_api_base_url: str = ""                   # OpenAI 兼容接口，如 https://api.siliconflow.cn/v1
     ai_api_key: str = ""
-    ai_model: str = "gpt-4o-mini"
+    ai_model: str = "gpt-4o-mini"               # 兜底模型：nlu/chat 未单独指定时用它
+    # 按用途分模型：记账抽取要快要便宜，财务问答要稳重不乱编，分开配置便于按量调优
+    ai_nlu_model: str = ""                      # 自然语言/语音记账解析，空则用 ai_model
+    ai_chat_model: str = ""                     # 财务问答（AI 助手），空则用 ai_model
     speech_api_base_url: str = ""               # 语音转写（OpenAI 兼容 /audio/transcriptions）
     speech_api_key: str = ""
     speech_model: str = "whisper-1"
@@ -54,6 +57,7 @@ class Settings(BaseSettings):
     ocr_api_key: str = ""
     ocr_model: str = "gpt-4o-mini"
     ai_timeout_seconds: float = 20.0
+    ai_ocr_timeout_seconds: float = 40.0        # 视觉模型识票比纯文本慢，单独放宽超时
 
     # ---- 报告导出 ----
     export_dir: str = "exports"  # PDF 导出目录（相对 backend 运行目录）
@@ -81,6 +85,16 @@ class Settings(BaseSettings):
     @property
     def has_llm(self) -> bool:
         return bool(self.ai_api_base_url and self.ai_api_key)
+
+    @property
+    def nlu_model(self) -> str:
+        """记账解析用的模型（未单独配置时回落到 ai_model）。"""
+        return self.ai_nlu_model or self.ai_model
+
+    @property
+    def chat_model(self) -> str:
+        """财务问答用的模型（未单独配置时回落到 ai_model）。"""
+        return self.ai_chat_model or self.ai_model
 
     @property
     def has_speech(self) -> bool:

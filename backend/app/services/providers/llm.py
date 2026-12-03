@@ -3,7 +3,7 @@ import json
 
 import httpx
 
-from .http_retry import post_with_retry
+from .http_retry import post_with_retry, raise_for_provider_status
 
 
 def chat_json(base_url: str, api_key: str, model: str, *, system: str, user: str,
@@ -23,7 +23,7 @@ def chat_json(base_url: str, api_key: str, model: str, *, system: str, user: str
         },
         timeout=timeout,
     )
-    resp.raise_for_status()
+    raise_for_provider_status(resp)
     data = resp.json()
     return data["choices"][0]["message"]["content"]
 

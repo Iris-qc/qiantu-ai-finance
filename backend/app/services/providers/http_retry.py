@@ -11,6 +11,36 @@ import httpx
 RETRYABLE_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
 
+class ProviderError(Exception):
+    """外部 AI 服务返回了可归因的错误（余额/密钥/限流），消息可直接展示给用户。"""
+
+
+def raise_for_provider_status(resp: httpx.Response) -> None:
+    """把服务商的 HTTP 错误翻译成用户能看懂的中文提示。
+
+    硅基流动等平台在余额不足时返回 402 + {"code":30001,"message":"...balance is insufficient"}，
+    直接 raise_for_status 只会得到一句 HTTPStatusError，用户看不出是"该充值了"。
+    """
+    if resp.status_code < 400:
+        return
+    detail = ""
+    try:
+        body = resp.json()
+        detail = (body.get("message") or (body.get("error") or {}).get("message") or "").strip()
+    except Exception:
+        detail = ""
+
+    if resp.status_code == 402 or "insufficient" in detail.lower():
+        raise ProviderError("AI服务账户余额不足，请到服务商控制台充值后重试")
+    if resp.status_code == 401:
+        raise ProviderError("AI服务密钥无效或已过期，请检查 API Key 配置")
+    if resp.status_code == 404:
+        raise ProviderError(f"AI模型不存在或已下线，请检查模型名配置{('：' + detail) if detail else ''}")
+    if resp.status_code == 429:
+        raise ProviderError("AI服务调用过于频繁，请稍后重试")
+    raise ProviderError(f"AI服务返回错误（{resp.status_code}）{('：' + detail[:120]) if detail else ''}")
+
+
 def post_with_retry(url: str, *, max_attempts: int = 3, base_delay: float = 0.5,
                     backoff: float = 2.0, **kwargs) -> httpx.Response:
     """带有限重试的 httpx.post，签名与 httpx.post 兼容（额外接收 max_attempts/base_delay/backoff）。"""

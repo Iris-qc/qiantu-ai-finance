@@ -89,19 +89,29 @@ docker compose up -d --build
 
 ### 依赖外部密钥配置的功能（未配置时明确提示「未配置」，仅提供标注为演示模式的结果）
 
-| 功能 | 环境变量 | 未配置时行为 |
-|---|---|---|
-| AI 自然语言解析 / 消费建议 | `AI_API_BASE_URL` + `AI_API_KEY`（OpenAI 兼容） | 本地规则解析器，返回 `mode: "demo"` 并附提示文案；不宣称外部识别已完成 |
-| 语音转写 | `SPEECH_API_BASE_URL` + `SPEECH_API_KEY` | 接口返回 503「语音服务未配置」；前端提示改用文字/图片 |
-| 图片识别（OCR） | `OCR_API_BASE_URL` + `OCR_API_KEY` | 接口返回 503「图片识别服务未配置」 |
-| 邮箱验证码找回密码（USR-0019） | `SMTP_HOST/USER/PASSWORD/FROM` | 接口明确返回「邮件服务未配置」；前端演示流程中验证码仅打印在后端日志（页面已如实提示） |
+四个 AI 能力接入同一家 OpenAI 兼容服务商（默认硅基流动），共用一个 `base_url` 与密钥，按用途分配模型：
 
-> 语音/图片通道的**前端交互完整**（录音权限处理、上传、草稿编辑、确认入账），仅缺外部服务密钥。
+| 功能 | 环境变量 | 默认模型 | 未配置时行为 |
+|---|---|---|---|
+| 语音转写 | `SPEECH_API_BASE_URL` + `SPEECH_API_KEY` + `SPEECH_MODEL` | `FunAudioLLM/SenseVoiceSmall` | 返回 503「语音服务未配置」；前端提示改用文字/图片 |
+| 自然语言/语音记账解析 | `AI_API_BASE_URL` + `AI_API_KEY` + `AI_NLU_MODEL` | `Qwen/Qwen3-VL-8B-Instruct` | 回退本地规则解析器，返回 `mode: "demo"` 并附提示文案；不宣称外部识别已完成 |
+| 图片识票 | `OCR_API_BASE_URL` + `OCR_API_KEY` + `OCR_MODEL` | `Qwen/Qwen3-VL-8B-Instruct` | 返回 503「图片识别服务未配置」 |
+| AI 消费建议（财务问答） | `AI_API_BASE_URL` + `AI_API_KEY` + `AI_CHAT_MODEL` | `zai-org/GLM-5.3-Flash` | 回退本地规则引擎，标注为演示模式 |
+| 邮箱验证码找回密码（USR-0019） | `SMTP_HOST/USER/PASSWORD/FROM` | — | 接口明确返回「邮件服务未配置」；前端演示流程中验证码仅打印在后端日志（页面已如实提示） |
+
+> `AI_NLU_MODEL` / `AI_CHAT_MODEL` 留空时回落到 `AI_MODEL`，只配一个模型也能跑通。
+> 语音/图片通道的**前端交互完整**（录音权限处理、上传、草稿编辑、确认入账）。
+
+识票链路的三个实现约定（对应代码 `services/providers/ocr.py`、`services/srs2_entry/parsing.py`）：
+
+1. **分类只在用户分类里选**：后端把该用户「分类管理」中的分类名注入提示词，模型只能从中挑；匹配不到才归入「其他」，由用户在草稿确认页改，不会凭模型编出系统里没有的分类。
+2. **只取合计金额**：要求模型按「金额/商户/日期/类别/摘要」五行输出，金额取合计实付；多商品小票只生成一条草稿，不会把每件商品拆成一条账单。
+3. **错误可读**：服务商余额不足、密钥失效、模型下线时，接口返回中文提示（如「AI服务账户余额不足，请到服务商控制台充值后重试」），而不是一句 HTTPStatusError。
 
 ### 不在本轮范围
 
 - 原生 App（iOS/Android）——按要求本轮只交付 Web 版（已适配手机浏览器）
-- 真实外部 AI/语音/OCR 调用（需要密钥，代码适配层已就绪，填入环境变量即可启用）
+- 多服务商自动切换与 failover（当前固定一家 OpenAI 兼容服务商，换供应商只需改 `base_url` 与模型名）
 
 ---
 

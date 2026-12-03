@@ -1,7 +1,7 @@
 """语音转写适配（OpenAI 兼容 /audio/transcriptions）。未配置时由上层返回"未配置"。"""
 import httpx
 
-from .http_retry import post_with_retry
+from .http_retry import post_with_retry, raise_for_provider_status
 
 
 def transcribe(base_url: str, api_key: str, model: str, audio_bytes: bytes,
@@ -14,5 +14,5 @@ def transcribe(base_url: str, api_key: str, model: str, audio_bytes: bytes,
         files={"file": (filename, audio_bytes, "application/octet-stream")},
         timeout=timeout,
     )
-    resp.raise_for_status()
+    raise_for_provider_status(resp)
     return resp.json()["text"]

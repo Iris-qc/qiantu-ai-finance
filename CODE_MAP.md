@@ -31,9 +31,9 @@
 | SRS-1.3.0 | 初始化财务资料 | 基础 | api/srs1_identity/profile.py·pages/srs1_identity/Onboarding | 已实现 |
 | SRS-1.4.0 | 重置密码 | 扩展 | api/srs1_identity/auth.py·providers/mail.py·models/srs1_identity/password_reset.py | 已实现 |
 | SRS-2.1.0 | 手动记账 | 基础 | api/srs2_3_bookkeeping/bills.py·pages/srs2_3_bookkeeping/Bills | 已实现 |
-| SRS-2.2.0 | 自然语言记账 | 基础 | services/srs2_entry/parsing.py·providers/llm.py | 已实现 |
-| SRS-2.3.0 | 语音记账 | 基础 | services/providers/speech.py | 已实现（已配硅基流动Key） |
-| SRS-2.4.0 | 小票/账单识别 | 基础 | services/providers/ocr.py | 已实现 |
+| SRS-2.2.0 | 自然语言记账 | 基础 | services/srs2_entry/parsing.py·providers/llm.py | 已实现（Qwen3-VL-8B 抽取，分类限用户已有分类） |
+| SRS-2.3.0 | 语音记账 | 基础 | services/providers/speech.py | 已实现（硅基流动 SenseVoiceSmall） |
+| SRS-2.4.0 | 小票/账单识别 | 基础 | services/providers/ocr.py | 已实现（Qwen3-VL-8B，取合计金额、只生成一条草稿） |
 | SRS-3.1.0 | 账单查询改删与分类管理 | 基础 | api/srs2_3_bookkeeping/bills.py·categories.py | 已实现 |
 | SRS-4.1.0 | 资产总额管理 | 基础 | services/srs4_assets/assets.py | 已实现 |
 | SRS-4.2.0 | 生活费周期管理 | 基础 | services/srs4_assets/assets.py·api/srs1_identity/profile.py | 已实现 |
@@ -43,7 +43,7 @@
 | SRS-6.2.0 | 月度/学期报告 | 基础 | services/srs6_reports/reports.py | 已实现 |
 | SRS-6.3.0 | 报告导出PDF | 扩展 | services/srs6_reports/reports.py（reportlab） | 已实现 |
 | SRS-6.4.0 | 历史报告查看与下载 | 扩展 | api/srs6_reports/reports.py | 已实现 |
-| SRS-7.1.0 | AI财务助手 | 基础 | services/srs7_ai/ai_advice.py·providers/llm.py | 已实现（数字校验已回填真实值） |
+| SRS-7.1.0 | AI财务助手 | 基础 | services/srs7_ai/ai_advice.py·providers/llm.py | 已实现（GLM-5.3-Flash，关键依据与数字校验均用系统真实值） |
 | SRS-8.1.0 | 储蓄目标管理 | 基础 | api/srs8_goals/goals.py·models/srs8_goals/goal.py | 已实现 |
 | SRS-8.2.0 | 查看储蓄目标进度 | 基础 | services/srs8_goals/goals.py | 已实现 |
 | SRS-9.1.0 | 异常消费提醒 | 基础 | services/srs9_alerts/anomalies.py·services/notify.py | 已实现 |

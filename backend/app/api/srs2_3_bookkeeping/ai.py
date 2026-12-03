@@ -14,6 +14,7 @@ from ...schemas.srs2_3_bookkeeping.ai import (AdviceIn, AdviceOut, DraftConfirmI
                           DraftItem, NlParseIn, NlParseOut, OcrParseOut, SpeechParseOut)
 from ...services import ai_advice, anomalies, budgets, parsing
 from ...services.providers import ocr, speech
+from ...services.providers.http_retry import ProviderError
 from ...core import timeutil
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -52,6 +53,8 @@ async def parse_speech(file: UploadFile, user: User = Depends(get_current_user),
         transcript = speech.transcribe(s.speech_api_base_url, s.speech_api_key,
                                        s.speech_model, audio, filename=file.filename or "audio.webm",
                                        timeout=s.ai_timeout_seconds)
+    except ProviderError as e:
+        raise biz_error("AI_UNAVAILABLE", str(e), 503)
     except Exception as e:
         raise biz_error("SPEECH_FAILED", f"语音转写失败：{type(e).__name__}，建议手动记账", 502)
     try:
@@ -77,15 +80,36 @@ async def parse_image(file: UploadFile, user: User = Depends(get_current_user),
         raise biz_error("BAD_IMAGE", "请上传图片文件（jpg/png/webp 等）")
     try:
         text = ocr.ocr_image(s.ocr_api_base_url, s.ocr_api_key, s.ocr_model,
-                             data, mime=mime, timeout=s.ai_timeout_seconds)
+                             data, mime=mime, timeout=s.ai_ocr_timeout_seconds)
+    except ProviderError as e:
+        raise biz_error("AI_UNAVAILABLE", str(e), 503)
     except Exception as e:
         raise biz_error("OCR_FAILED", f"图片识别失败：{type(e).__name__}，建议手动记账", 502)
+
+    # 把用户「分类管理」里的分类名交给模型，只允许在其中选，避免出现系统里不存在的分类
+    cats = parsing.load_categories(db, user.id)
+    expense_names = [c.name for c in cats if c.kind == "expense"]
     try:
-        mode, notice, items = parsing.parse_nl(db, user.id, text)
-    except parsing.ParseFailure as e:
-        raise biz_error("PARSE_FAILED", "图片中未能识别出消费信息，请换一张清晰的图片或手动录入")
+        text = ocr.ocr_image(s.ocr_api_base_url, s.ocr_api_key, s.ocr_model,
+                             data, mime=mime, timeout=s.ai_ocr_timeout_seconds,
+                             categories=expense_names)
+    except ProviderError as e:
+        raise biz_error("AI_UNAVAILABLE", str(e), 503)
+    except Exception as e:
+        raise biz_error("OCR_FAILED", f"图片识别失败：{type(e).__name__}，建议手动记账", 502)
+
+    row = ocr.to_row(text)
+    items = parsing.rows_to_items([row], cats) if row else []
+    if items:
+        mode = "external"
+    else:
+        # 没认出金额（或格式没按约定）：退回通用文本解析兜底，再不行就明确提示
+        try:
+            mode, _, items = parsing.parse_nl(db, user.id, text)
+        except parsing.ParseFailure:
+            raise biz_error("PARSE_FAILED", "这张图里没识别出消费金额，请换一张清晰的票据或手动录入")
     return OcrParseOut(mode=mode, ocr_text=text[:2000], items=[DraftItem(**i) for i in items],
-                       notice="已调用外部 OCR 服务。" + notice)
+                       notice="已调用外部识票模型（结果仍需你确认后保存）")
 
 
 @router.post("/drafts/confirm", response_model=DraftConfirmOut, status_code=201)

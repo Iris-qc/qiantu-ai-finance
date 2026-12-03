@@ -83,7 +83,7 @@ export default function Reports() {
     setPdfBusy(true)
     try {
       await downloadPdf(`/reports/${rep.id}/pdf`, `${rep.report_type}_${rep.period_start}_${rep.period_end}.pdf`)
-      toast('PDF 已下载', 'success')
+      toast('PDF 已生成', 'success')
       load()
     } catch (err) {
       toast(isApiError(err) ? err.message : 'PDF 下载失败，可重试', 'error')

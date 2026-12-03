@@ -1,4 +1,7 @@
 // 统一 API 客户端：携带 token、错误格式归一化、401 自动登出
+import { Capacitor } from '@capacitor/core'
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import type { ApiErrorBody } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api'
@@ -90,7 +93,7 @@ export const api = {
   },
 }
 
-/** 下载 PDF 为文件（携带 token） */
+/** 下载 PDF 为文件（携带 token）。原生 App 内写入缓存目录并调起系统分享面板。 */
 export async function downloadPdf(path: string, filename: string): Promise<void> {
   const token = getToken()
   const res = await fetch(`${API_BASE}${path}`, {
@@ -98,6 +101,25 @@ export async function downloadPdf(path: string, filename: string): Promise<void>
   })
   if (!res.ok) throw await parseError(res)
   const blob = await res.blob()
+
+  // Android WebView 不实现 a.download，走原生文件系统 + 分享面板
+  if (Capacitor.isNativePlatform()) {
+    const base64 = await blobToBase64(blob)
+    const saved = await Filesystem.writeFile({
+      path: filename,
+      data: base64,
+      directory: Directory.Cache,
+      recursive: true,
+    })
+    await Share.share({
+      title: filename,
+      text: filename,
+      url: saved.uri,
+      dialogTitle: '保存或分享 PDF',
+    })
+    return
+  }
+
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -107,3 +129,16 @@ export async function downloadPdf(path: string, filename: string): Promise<void>
   a.remove()
   URL.revokeObjectURL(url)
 }
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('读取文件失败'))
+    reader.onload = () => {
+      const result = String(reader.result || '')
+      resolve(result.slice(result.indexOf(',') + 1))
+    }
+    reader.readAsDataURL(blob)
+  })
+}
+

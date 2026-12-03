@@ -86,7 +86,12 @@ export default function AiAssistant() {
 
   async function startRecording() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      toast('当前浏览器不支持录音，请使用文字输入或图片识别', 'error')
+      toast(
+        location.protocol === 'https:' || location.hostname === 'localhost'
+          ? '当前浏览器不支持录音，请使用文字输入或图片识别'
+          : '录音需要 HTTPS 环境，请改用文字或图片输入',
+        'error',
+      )
       return
     }
     try {
@@ -97,9 +102,12 @@ export default function AiAssistant() {
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop())
         setRecording(false)
-        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' })
+        const mime = rec.mimeType || chunksRef.current[0]?.type || 'audio/webm'
+        const blob = new Blob(chunksRef.current, { type: mime })
         if (blob.size === 0) { toast('没有录到声音，请重试', 'error'); return }
-        const file = new File([blob], 'recording.webm', { type: blob.type })
+        // 后缀跟随实际编码，否则后端转发给识别服务时会按错误格式解析
+        const ext = mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : mime.includes('wav') ? 'wav' : 'webm'
+        const file = new File([blob], `recording.${ext}`, { type: mime })
         setSpeechBusy(true)
         setNotice('')
         setOcrText('')
@@ -116,8 +124,15 @@ export default function AiAssistant() {
       recorderRef.current = rec
       rec.start()
       setRecording(true)
-    } catch {
-      toast('无法访问麦克风，请检查浏览器权限', 'error')
+    } catch (err) {
+      const name = (err as { name?: string })?.name
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        toast('麦克风权限被拒绝，请在系统设置中允许「钱途」使用麦克风', 'error')
+      } else if (name === 'NotFoundError') {
+        toast('未检测到麦克风设备', 'error')
+      } else {
+        toast('无法访问麦克风，请检查权限后重试', 'error')
+      }
     }
   }
 

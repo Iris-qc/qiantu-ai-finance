@@ -999,6 +999,16 @@ a:focus:not(:focus-visible) { outline: none; }
 }
 .confirm-text { color: var(--text-2); line-height: 1.7; }
 
+/* 更新说明列表 */
+.update-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  line-height: 1.8;
+  font-size: 14px;
+}
+.update-notes li { margin: 2px 0; }
+
 /* ============================================================
    Toast
    ============================================================ */

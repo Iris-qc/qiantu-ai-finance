@@ -45,6 +45,12 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       EXPORT_DIR: /app/exports
+      # —— App 版本与更新（APK 由前端容器托管，这里只暴露版本元数据）——
+      APP_VERSION_CODE: ${APP_VERSION_CODE:-1}
+      APP_VERSION_NAME: ${APP_VERSION_NAME:-1.0}
+      APP_APK_PATH: ${APP_APK_PATH:-}
+      APP_VERSION_NOTES: ${APP_VERSION_NOTES:-}
+      APP_VERSION_FORCE: ${APP_VERSION_FORCE:-false}
     ports:
       - "8000:8000"
     volumes:
@@ -60,6 +66,8 @@ services:
     restart: unless-stopped
     ports:
       - "5173:80"
+    volumes:
+      - ./downloads:/usr/share/nginx/html/downloads:ro # 放发布的 APK，供 App 内更新下载
     depends_on:
       - backend
 

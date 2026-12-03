@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ApkInstallerPlugin.class);
         super.onCreate(savedInstanceState);
         // WebView 里调用 getUserMedia 前，App 本身必须先拿到运行时麦克风权限，
         // 否则 Web 层会直接收到 NotAllowedError，表现为「无法访问麦克风」。

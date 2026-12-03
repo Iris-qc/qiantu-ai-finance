@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     # ---- 报告导出 ----
     export_dir: str = "exports"  # PDF 导出目录（相对 backend 运行目录）
 
+    # ---- Android App 版本与更新（APK 放在前端静态目录 downloads/ 下）----
+    app_version_code: int = 1                   # 与 android/app/build.gradle 的 versionCode 对应
+    app_version_name: str = "1.0"
+    app_apk_path: str = ""                      # 如 downloads/qiantu-1.1.apk，留空则不提示更新
+    app_version_notes: str = ""                 # 更新说明，用 | 或换行分隔多条
+    app_version_force: bool = False             # 是否强制更新
+
     # ---- 邮件（找回密码验证码；未配置时接口明确返回"未配置"）----
     smtp_host: str = ""
     smtp_port: int = 465

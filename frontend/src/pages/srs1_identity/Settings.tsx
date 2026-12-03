@@ -11,6 +11,7 @@ import { Card, ConfirmDialog, ErrorBox, Field, Loading, Modal, Money } from '../
 import { sanitizeYuanInput, yuanToCents } from '../../utils/money'
 import { applyTheme, getStoredTheme } from '../../utils/theme'
 import type { ThemeMode } from '../../utils/theme'
+import { getCurrentVersion, isNativeApp } from '../../utils/appUpdate'
 
 export default function Settings() {
   const { user, logout } = useAuth()
@@ -41,6 +42,14 @@ export default function Settings() {
   const [deletingCat, setDeletingCat] = useState<CategoryOut | null>(null)
 
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme)
+  const [appVersion, setAppVersion] = useState('')
+
+  useEffect(() => {
+    if (!isNativeApp()) return
+    getCurrentVersion()
+      .then((v) => setAppVersion(`v${v.name || '—'}（${v.code}）`))
+      .catch(() => setAppVersion(''))
+  }, [])
 
   function chooseTheme(mode: ThemeMode) {
     applyTheme(mode)
@@ -299,6 +308,26 @@ export default function Settings() {
           <Link className="btn btn-outline" to="/reports"><Icon name="file-text" size={16} />报告</Link>
           <Link className="btn btn-outline" to="/ai"><Icon name="sparkles" size={16} />AI 助手</Link>
         </div>
+      </Card>
+
+      {/* 关于与更新 */}
+      <Card title="关于与更新" icon="info">
+        <p className="muted">
+          钱途 · 大学生智能财务管理平台
+          {isNativeApp() ? `　App ${appVersion || ''}` : '　网页版'}
+        </p>
+        <button
+          className="btn btn-outline mt16"
+          onClick={() => window.dispatchEvent(new CustomEvent('csaifm:check-update'))}
+        >
+          <Icon name="refresh" size={16} />
+          检查更新
+        </button>
+        <p className="small muted mt16">
+          {isNativeApp()
+            ? '有新版本时会提示下载，安装后自动覆盖升级，账单数据保存在服务器不会丢失。'
+            : '网页版打开或刷新页面即为最新版本。'}
+        </p>
       </Card>
 
       {/* 校准弹窗 */}

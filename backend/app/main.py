@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import ai, analytics, auth, bills, budgets, categories, goals, notifications, profile, reports
+from .api import ai, analytics, app_release, auth, bills, budgets, categories, goals, notifications, profile, reports
 from .core.config import get_settings
 from .core.ratelimit import RateLimitMiddleware, configured_per_minute
 
@@ -57,5 +57,5 @@ def healthz():
     return {"status": "ok", "service": settings.app_name}
 
 
-for r in (auth, profile, categories, bills, budgets, analytics, goals, notifications, reports, ai):
+for r in (auth, profile, categories, bills, budgets, analytics, goals, notifications, reports, ai, app_release):
     app.include_router(r.router, prefix=settings.api_prefix)

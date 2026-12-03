@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { ProfileProvider, useProfile } from './auth/ProfileContext'
 import { ToastProvider } from './components/Toast'
+import UpdatePrompt from './components/UpdatePrompt'
 import { ErrorBox, Loading } from './components/ui'
 import Layout from './components/Layout'
 import Login from './pages/srs1_identity/Login'
@@ -41,6 +42,7 @@ export default function App() {
       <ToastProvider>
         <ProfileProvider>
           <BrowserRouter>
+            <UpdatePrompt />
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />

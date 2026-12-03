@@ -25,3 +25,7 @@ backend/exports/
 
 # 学校提供的模板（仅本地参考，不入库）
 3系统概要设计说明书（模板）.doc
+
+# 发布的 APK（体积大，不进仓库，部署时放到服务器 downloads/）
+downloads/
+frontend/android/app/build/

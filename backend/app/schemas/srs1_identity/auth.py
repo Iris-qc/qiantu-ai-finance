@@ -10,7 +10,8 @@ PASSWORD_RE = re.compile(r"^[A-Za-z0-9_!@#$%^*()+.-]{8,20}$")
 class RegisterIn(BaseModel):
     username: str = Field(description="唯一用户名，支持中文，长度不限，注册后不可修改")
     password: str = Field(description="8-20 位，需同时包含字母和数字")
-    email: EmailStr = Field(description="注册邮箱，合法格式且全局唯一，用于找回密码")
+    email: EmailStr = Field(description="注册邮箱，合法格式且全局唯一，用于找回密码与验证码登录")
+    code: str = Field(pattern=r"^\d{6}$", description="发往注册邮箱的 6 位验证码")
 
     @field_validator("username")
     @classmethod
@@ -37,7 +38,7 @@ class LoginIn(BaseModel):
 
 class EmailCodeRequestIn(BaseModel):
     email: EmailStr
-    purpose: Literal["login", "bind"] = Field(description="login=验证码登录；bind=更换邮箱")
+    purpose: Literal["register", "login", "bind"] = Field(description="register=注册验证；login=验证码登录；bind=更换邮箱")
 
 
 class EmailCodeLoginIn(BaseModel):

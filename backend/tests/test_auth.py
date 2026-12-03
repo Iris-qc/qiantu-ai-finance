@@ -13,10 +13,27 @@ def test_register_and_login(client):
     assert me.status_code == 200 and me.json()["username"] == "alice"
 
 
+def test_register_requires_email_code(client):
+    # 未验证邮箱不能直接注册
+    r = client.post("/api/auth/register", json={
+        "username": "verifyme", "password": "Passw0rd123",
+        "email": "verify@example.com", "code": "000000"})
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "INVALID_CODE"
+    # 发码后带正确验证码注册成功
+    r = client.post("/api/auth/email-code/request", json={
+        "email": "verify@example.com", "purpose": "register"})
+    assert r.status_code == 202
+    r = client.post("/api/auth/register", json={
+        "username": "verifyme", "password": "Passw0rd123",
+        "email": "verify@example.com", "code": r.json()["dev_code"]})
+    assert r.status_code == 201
+
+
 def test_duplicate_username(client):
     register(client)
     r = client.post("/api/auth/register", json={
-        "username": "alice", "password": "Passw0rd999", "email": "other@example.com"})
+        "username": "alice", "password": "Passw0rd999", "email": "other@example.com", "code": "000000"})
     assert r.status_code == 400
     assert r.json()["detail"]["code"] == "USERNAME_TAKEN"
 
@@ -24,7 +41,7 @@ def test_duplicate_username(client):
 def test_duplicate_email(client):
     register(client, username="alice", email="same@example.com")
     r = client.post("/api/auth/register", json={
-        "username": "bob2026", "password": "Passw0rd999", "email": "same@example.com"})
+        "username": "bob2026", "password": "Passw0rd999", "email": "same@example.com", "code": "000000"})
     assert r.status_code == 400
     assert r.json()["detail"]["code"] == "EMAIL_TAKEN"
 
@@ -41,10 +58,10 @@ def test_email_required(client):
 
 def test_weak_password_rejected(client):
     r = client.post("/api/auth/register", json={
-        "username": "carol", "password": "short1", "email": "carol@example.com"})
+        "username": "carol", "password": "short1", "email": "carol@example.com", "code": "000000"})
     assert r.status_code == 422
     r = client.post("/api/auth/register", json={
-        "username": "carol", "password": "onlyletters", "email": "carol@example.com"})
+        "username": "carol", "password": "onlyletters", "email": "carol@example.com", "code": "000000"})
     assert r.status_code == 422
 
 
@@ -93,7 +110,7 @@ def test_password_reset_demo_flow(client):
     body = r.json()
     assert body["dev_mode"] is True
     code = body["dev_code"]
-    assert len(code) == 6 and "演示模式" in body["message"]
+    assert len(code) == 6 and "邮件服务未配置" in body["message"]
     # 用演示验证码完成重置，新密码可登录
     r = client.post("/api/auth/password-reset/confirm", json={
         "email": "alice@example.com", "code": code,

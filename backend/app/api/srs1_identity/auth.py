@@ -42,6 +42,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     ).scalar_one_or_none()
     if email_exists:
         raise biz_error("EMAIL_TAKEN", "该邮箱已被其他账号绑定")
+    if not consume_code(db, normalized_email, "register", body.code):
+        raise biz_error("INVALID_CODE", "验证码无效或已过期，请重新发送到注册邮箱")
     user = User(username=body.username, password_hash=hash_password(body.password),
                 email=normalized_email)
     db.add(user)

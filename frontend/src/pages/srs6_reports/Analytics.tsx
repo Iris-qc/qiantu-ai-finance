@@ -205,6 +205,58 @@ export default function Analytics() {
     }
   }
 
+  function pieOption(c: VizInk): EChartsOption {
+    const items = [...(cats?.items ?? [])].sort((a, b) => b.amount_cents - a.amount_cents)
+    const palette = [c.income, c.expense, c.bar, c.ink2, c.muted, c.baseline]
+    const total = cats?.total_cents ?? 0
+    return {
+      backgroundColor: 'transparent',
+      animationDuration: 450,
+      animationEasing: 'cubicOut',
+      tooltip: {
+        trigger: 'item', confine: true,
+        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        borderWidth: 0, padding: [9, 12],
+        textStyle: { color: '#fff', fontSize: 12 },
+        extraCssText: 'border-radius:10px;box-shadow:0 12px 28px -12px rgba(0,0,0,.5);',
+        formatter: (p: any) =>
+          `${p.name}：¥${Number(p.value).toFixed(2)}（${p.percent}%）`,
+      },
+      legend: {
+        type: 'scroll', orient: 'vertical', right: 0, top: 'middle',
+        textStyle: { color: c.ink2, fontSize: 11 },
+        formatter: (name: string) => {
+          const hit = items.find((i) => i.category_name === name)
+          return `${name}  ${hit?.percent ?? 0}%`
+        },
+      },
+      graphic: [
+        { type: 'text', left: '30%', top: '44%',
+          style: { text: '总支出', fill: c.muted, fontSize: 11 } },
+        { type: 'text', left: '28%', top: '52%',
+          style: { text: `¥${fmtYuanShort(total)}`, fill: c.ink, fontSize: 17, fontWeight: 'bold' } },
+      ],
+      series: [{
+        type: 'pie',
+        radius: ['42%', '68%'],
+        center: ['36%', '50%'],
+        avoidLabelOverlap: true,
+        itemStyle: { borderColor: c.grid, borderWidth: 2 },
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: {
+          scale: true, scaleSize: 6,
+          label: { show: true, formatter: '{b}\n{d}%', color: c.ink, fontSize: 12, fontWeight: 'bold' },
+        },
+        data: items.map((i, x) => ({
+          name: i.category_name,
+          value: Number((i.amount_cents / 100).toFixed(2)),
+          itemStyle: { color: palette[x % palette.length] },
+        })),
+      }],
+    }
+  }
+
   const windowLabel = granularity === 'day'
     ? monthLabel(month)
     : granularity === 'week' ? '最近 12 周' : '最近 12 个月'
@@ -314,6 +366,15 @@ export default function Analytics() {
                   </tbody>
                 </table>
               </div>
+            )}
+          </Card>
+
+          {/* 分类占比饼图 */}
+          <Card title={`支出占比（${windowLabel}）`} icon="chart">
+            {!cats || cats.items.length === 0 ? (
+              <Empty text="该时间段内还没有支出记录"><Link className="btn" to="/bills">去记一笔</Link></Empty>
+            ) : (
+              <Chart build={pieOption} height={340} />
             )}
           </Card>
         </>

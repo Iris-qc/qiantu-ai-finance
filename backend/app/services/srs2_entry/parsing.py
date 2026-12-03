@@ -1,7 +1,7 @@
 """自然语言记账解析。
 
-- 未配置外部 AI（或 ai_mode=demo）时使用本地规则解析器（演示模式），
-  返回结果会明确标注"演示模式解析（本地规则，未调用外部 AI）"。
+- 未配置外部 AI（或 ai_mode=demo）时使用本地规则解析器，
+  返回结果会明确标注"本地规则解析（未调用外部 AI）"。
 - 配置外部 AI 时调用 OpenAI 兼容接口，由 LLM 输出结构化草稿。
 - 解析结果一律是草稿，只有用户确认后才写入正式账单。
 """
@@ -71,28 +71,32 @@ def _parse_amount(text: str) -> int | None:
     return None
 
 
+def _at_current_time(d) -> datetime:
+    """只给定日期时，用当前时分秒补齐，避免所有识别结果都落在 12:00。"""
+    base = now()
+    return datetime(d.year, d.month, d.day,
+                    base.hour, base.minute, base.second, tzinfo=app_tz())
+
+
 def _parse_occurred(text: str) -> datetime:
     """解析时间表达：今天/昨天/…、X月X日、YYYY-MM-DD；默认当前时间。"""
     base = now()
     for word, days in _TIME_WORDS.items():
         if word in text:
             d = base.date() - timedelta(days=days)
-            return datetime(d.year, d.month, d.day, 12, 0, tzinfo=app_tz())
+            return _at_current_time(d)
     # 识票结果自带 ISO 日期，优先按它落库，避免小票日期被当成"今天"
     mi = _ISO_DATE_RE.search(text)
     if mi:
         try:
-            return datetime(int(mi.group(1)), int(mi.group(2)), int(mi.group(3)),
-                            12, 0, tzinfo=app_tz())
+            return _at_current_time(datetime(int(mi.group(1)), int(mi.group(2)), int(mi.group(3))).date())
         except ValueError:
             pass
     m = _DATE_RE.search(text)
     if m:
         month, day = int(m.group(1)), int(m.group(2))
-        year = base.year if (month, day) <= (base.month, base.day) or month >= base.month else base.year
-        # 简化：若解析出的日期在未来 8 天内视为今年，否则视为去年；此处按当月逻辑取今年
         try:
-            return datetime(base.year, month, day, 12, 0, tzinfo=app_tz())
+            return _at_current_time(datetime(base.year, month, day).date())
         except ValueError:
             return base
     for hint, hour in _HOUR_HINTS.items():
@@ -214,7 +218,7 @@ def rows_to_items(rows: list[dict], user_categories: list[Category]) -> list[dic
         occurred = now()
         if re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
             try:
-                occurred = datetime.strptime(date_str, "%Y-%m-%d").replace(hour=12, tzinfo=app_tz())
+                occurred = _at_current_time(datetime.strptime(date_str, "%Y-%m-%d").date())
             except ValueError:
                 pass
         elif date_str:
@@ -252,9 +256,9 @@ def parse_nl(db: Session, user_id: int, text: str) -> tuple[str, str, list[dict]
         except Exception as e:  # 外部失败回退演示模式并如实说明
             demo_items, unparsed = parse_nl_demo(text)
             reason = str(e) if isinstance(e, ProviderError) else type(e).__name__
-            notice = (f"外部 AI 解析失败（{reason}），已回退演示模式本地规则解析。"
+            notice = (f"外部 AI 解析失败（{reason}），已回退本地规则解析。"
                       + (f"未识别片段：{'；'.join(unparsed)}。" if unparsed else ""))
             return "demo", notice, demo_items
     items, unparsed = parse_nl_demo(text)
-    notice = "演示模式解析（本地规则，未调用外部 AI）" + (f"；未识别片段：{'；'.join(unparsed)}" if unparsed else "")
+    notice = "本地规则解析（未调用外部 AI）" + (f"；未识别片段：{'；'.join(unparsed)}" if unparsed else "")
     return "demo", notice, items

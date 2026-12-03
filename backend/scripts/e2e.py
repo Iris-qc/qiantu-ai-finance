@@ -28,10 +28,18 @@ def check(label, cond, detail=""):
 r = c.get("/healthz")
 check("healthz", r.status_code == 200 and r.json()["status"] == "ok")
 
-# 2) 注册 -> 初始化
+# 2) 注册 -> 初始化（注册需邮箱验证码；本脚本要求未配置 SMTP 的演示环境）
+def register_code(email: str) -> str:
+    rr = c.post("/api/auth/email-code/request", json={"email": email, "purpose": "register"})
+    if rr.status_code != 202 or not rr.json().get("dev_code"):
+        raise RuntimeError("e2e 注册验证码需要演示模式：请在未配置 SMTP 的环境运行")
+    return rr.json()["dev_code"]
+
+
 u = "e2e" + str(random.randint(1000, 9999))
 r = c.post("/api/auth/register", json={
-    "username": u, "password": "Passw0rd123", "email": f"{u}@example.com"})
+    "username": u, "password": "Passw0rd123", "email": f"{u}@example.com",
+    "code": register_code(f"{u}@example.com")})
 tok = r.json()["access_token"]
 h = {"Authorization": f"Bearer {tok}"}
 check("register", r.status_code == 201, u)
@@ -70,7 +78,8 @@ check("assets after delete = 100000", r.json()["current_assets_cents"] == 100000
 iso = "iso" + str(random.randint(1000, 9999))
 r2 = c.post("/api/auth/register", json={"username": iso,
                                         "password": "Passw0rd456",
-                                        "email": f"{iso}@example.com"})
+                                        "email": f"{iso}@example.com",
+                                        "code": register_code(f"{iso}@example.com")})
 h2 = {"Authorization": f"Bearer {r2.json()['access_token']}"}
 r = c.get("/api/bills/1", headers=h2)
 check("isolation: foreign bill -> 404", r.status_code == 404, str(r.status_code))

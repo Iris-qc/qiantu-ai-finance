@@ -9,7 +9,7 @@ def test_nl_parse_demo(client, user1):
     assert r.status_code == 200
     body = r.json()
     assert body["mode"] == "demo"
-    assert "演示模式" in body["notice"]
+    assert "本地规则解析" in body["notice"]
     assert len(body["items"]) == 2
     amounts = {i["amount_cents"] for i in body["items"]}
     assert amounts == {1800, 2500}

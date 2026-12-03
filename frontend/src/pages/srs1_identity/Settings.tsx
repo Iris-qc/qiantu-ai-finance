@@ -220,6 +220,9 @@ export default function Settings() {
       {/* 账户信息 */}
       <Card title="账户信息" icon="user">
         <div className="grid grid-2">
+          <Field label="用户 ID">
+            <input className="input" value={user?.id ?? ''} disabled />
+          </Field>
           <Field label="用户名（注册后不可修改）">
             <input className="input" value={user?.username ?? ''} disabled />
           </Field>
@@ -401,8 +404,8 @@ export default function Settings() {
         {emailNotice && <div className="notice-info">{emailNotice}</div>}
         {emailDevCode && (
           <div className="notice-info" style={{ marginTop: 8 }}>
-            演示验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{emailDevCode}</span>
-            （已自动填入，配置真实 SMTP 后此提示不再出现）
+            验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{emailDevCode}</span>
+            （未配置邮件服务时直接显示，已自动填入）
           </div>
         )}
       </Modal>

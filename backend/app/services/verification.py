@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 _SUBJECTS = {
     "reset": "CSAIFM 找回密码验证码",
+    "register": "CSAIFM 注册验证码",
     "bind": "CSAIFM 更换邮箱验证码",
     "login": "CSAIFM 登录验证码",
 }
@@ -44,7 +45,7 @@ def issue_code(db: Session, email: str, purpose: str) -> dict:
     logger.warning("【演示】未配置 SMTP，验证码 %s（邮箱 %s，用途 %s）未真实发送", code, email, purpose)
     return {
         "dev_mode": True, "dev_code": code,
-        "message": "演示模式：邮件服务未配置，验证码未真实发送，请直接使用下方验证码完成演示",
+        "message": "邮件服务未配置，验证码未真实发送，请直接使用下方验证码完成验证",
     }
 
 

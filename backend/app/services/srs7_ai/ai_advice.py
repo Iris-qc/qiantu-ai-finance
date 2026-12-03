@@ -325,7 +325,7 @@ def advise(db: Session, user_id: int, question: str) -> dict:
         except Exception as e:
             result = local_advice(ctx, question)
             reason = str(e) if isinstance(e, ProviderError) else type(e).__name__
-            result["answer"] = (f"（外部 AI 调用失败：{reason}，已回退本地演示模式）\n"
+            result["answer"] = (f"（外部 AI 调用失败：{reason}，已回退本地规则）\n"
                                 + result["answer"])
             return {"mode": mode, **result, "disclaimer": DISCLAIMER}
     return {"mode": mode, **local_advice(ctx, question), "disclaimer": DISCLAIMER}

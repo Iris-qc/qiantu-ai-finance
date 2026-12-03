@@ -85,8 +85,8 @@ export default function ForgotPassword() {
           {notice && <div className="notice-info">{notice}</div>}
           {devCode && (
             <div className="notice-info" style={{ marginTop: 8 }}>
-              演示验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{devCode}</span>
-              （已自动填入，配置真实 SMTP 后此提示不再出现）
+              验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{devCode}</span>
+              （未配置邮件服务时直接显示，已自动填入）
             </div>
           )}
           <label className="field">

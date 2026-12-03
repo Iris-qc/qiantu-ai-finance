@@ -77,6 +77,11 @@ export default function Layout() {
   const current = NAV.find((n) => n.to === location.pathname)
   const initial = user?.username.slice(0, 1).toUpperCase() ?? '?'
 
+  // 切换页面后回到顶部，避免从首页快捷入口进入 AI 助手时停在半屏
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [location.pathname])
+
   return (
     <div className="layout">
       <aside className="sidebar">

@@ -1592,6 +1592,8 @@ a:focus:not(:focus-visible) { outline: none; }
 .budget-ring.ring-success { --ring-color: var(--income); }
 .budget-ring.ring-warning { --ring-color: var(--warning); }
 .budget-ring.ring-danger { --ring-color: var(--expense); }
+.risk-high { color: var(--expense); font-weight: 700; }
+.risk-potential { color: var(--warning); font-weight: 650; }
 .budget-ring-inner { position: relative; z-index: 1; text-align: center; }
 .budget-ring-inner strong {
   display: block;

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
+import { authApi } from '../../api/endpoints'
 import { isApiError } from '../../api/client'
 import AuthShell from '../../components/AuthShell'
 
@@ -14,9 +15,44 @@ export default function Register() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [notice, setNotice] = useState('')
+  const [devCode, setDevCode] = useState('')
+  const [countdown, setCountdown] = useState(0)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (countdown <= 0) return
+    const t = window.setTimeout(() => setCountdown((n) => n - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [countdown])
+
+  async function sendCode() {
+    setError('')
+    setNotice('')
+    if (!EMAIL_RE.test(email.trim())) {
+      setFieldErrors((prev) => ({ ...prev, email: '请输入正确的邮箱' }))
+      return
+    }
+    setBusy(true)
+    try {
+      const r = await authApi.sendCode(email.trim(), 'register')
+      setNotice(r.message)
+      setDevCode('')
+      setCode('')
+      if (r.dev_mode && r.dev_code) {
+        setDevCode(r.dev_code)
+        setCode(r.dev_code)
+      }
+      setCountdown(60)
+    } catch (err) {
+      setError(isApiError(err) ? err.message : '验证码发送失败，请稍后重试')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -36,6 +72,7 @@ export default function Register() {
     } else if (!EMAIL_RE.test(email.trim())) {
       fe.email = '邮箱格式不正确'
     }
+    if (!/^\d{6}$/.test(code)) fe.code = '请输入 6 位邮箱验证码'
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
       setError('请修正表单中的错误')
@@ -44,7 +81,7 @@ export default function Register() {
     setBusy(true)
     setError('')
     try {
-      await register(username.trim(), password, email.trim())
+      await register(username.trim(), password, email.trim(), code)
       navigate('/onboarding', { replace: true })
     } catch (err) {
       setError(isApiError(err) ? err.message : '注册失败，请稍后重试')
@@ -87,8 +124,28 @@ export default function Register() {
           <span className="field-label">邮箱<span className="required">*</span></span>
           <input className={`input ${fieldErrors.email ? 'invalid' : ''}`} value={email}
                  type="email" autoComplete="email"
-                 onChange={(e) => setEmail(e.target.value)} placeholder="用于找回密码，可在设置中修改" />
+                 onChange={(e) => setEmail(e.target.value)} placeholder="用于找回密码与验证码登录" />
           {fieldErrors.email && <span className="field-hint" style={{ color: 'var(--expense)' }}>{fieldErrors.email}</span>}
+        </label>
+        <label className="field">
+          <span className="field-label">邮箱验证码<span className="required">*</span></span>
+          <div className="flex gap8">
+            <input className={`input ${fieldErrors.code ? 'invalid' : ''}`} value={code}
+                   inputMode="numeric" maxLength={6}
+                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                   placeholder="邮箱收到的 6 位验证码" />
+            <button className="btn btn-outline" type="button" disabled={busy || countdown > 0}
+                    onClick={() => void sendCode()}>
+              {countdown > 0 ? `${countdown}s` : '获取验证码'}
+            </button>
+          </div>
+          {fieldErrors.code && <span className="field-hint" style={{ color: 'var(--expense)' }}>{fieldErrors.code}</span>}
+          {notice && <span className="field-hint">{notice}</span>}
+          {devCode && (
+            <span className="field-hint">
+              验证码：<span className="strong" style={{ letterSpacing: 2 }}>{devCode}</span>（未配置邮件服务时直接显示）
+            </span>
+          )}
         </label>
         {error && <div className="form-error">{error}</div>}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>

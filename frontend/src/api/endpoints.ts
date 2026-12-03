@@ -9,11 +9,11 @@ import type {
 
 // —— 认证 ——
 export const authApi = {
-  register: (body: { username: string; password: string; email: string }) =>
+  register: (body: { username: string; password: string; email: string; code: string }) =>
     api.post<TokenOut>('/auth/register', body),
   login: (body: { username: string; password: string }) =>
     api.post<TokenOut>('/auth/login', body),
-  sendCode: (email: string, purpose: 'login' | 'bind') =>
+  sendCode: (email: string, purpose: 'register' | 'login' | 'bind') =>
     api.post<{ message: string; dev_mode?: boolean; dev_code?: string }>(
       '/auth/email-code/request', { email, purpose }),
   loginByCode: (body: { email: string; code: string }) =>

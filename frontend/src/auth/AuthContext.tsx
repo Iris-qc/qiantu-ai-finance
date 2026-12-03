@@ -11,7 +11,7 @@ interface AuthState {
   booting: boolean
   login: (username: string, password: string) => Promise<void>
   loginByCode: (email: string, code: string) => Promise<void>
-  register: (username: string, password: string, email: string) => Promise<void>
+  register: (username: string, password: string, email: string, code: string) => Promise<void>
   logout: () => void
   refreshMe: () => Promise<void>
 }
@@ -62,8 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyToken(await authApi.loginByCode({ email, code }))
   }, [applyToken])
 
-  const register = useCallback(async (username: string, password: string, email: string) => {
-    applyToken(await authApi.register({ username, password, email }))
+  const register = useCallback(async (username: string, password: string, email: string, code: string) => {
+    applyToken(await authApi.register({ username, password, email, code }))
   }, [applyToken])
 
   const logout = useCallback(() => {

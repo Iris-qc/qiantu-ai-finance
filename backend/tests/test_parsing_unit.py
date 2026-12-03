@@ -2,6 +2,7 @@
 import pytest
 
 from app.core.money import cents_to_yuan, yuan_to_cents
+from app.core.timeutil import now
 from app.services.parsing import ParseFailure, parse_nl_demo
 
 
@@ -23,7 +24,7 @@ def test_parse_simple():
     assert len(items) == 2
     assert items[0]["amount_cents"] == 1800 and items[0]["category_name"] == "餐饮"
     assert items[1]["amount_cents"] == 2500 and items[1]["category_name"] == "交通"
-    assert items[0]["occurred_at"].hour == 12  # "今天" 默认中午
+    assert items[0]["occurred_at"].hour == now().hour  # "今天" 用当前时分，不再固定中午
     assert not unparsed
 
 

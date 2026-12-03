@@ -67,9 +67,14 @@ def client(db_session):
 
 
 def register(client, username="alice", password="Passw0rd123", email=None) -> dict:
+    email = email or f"{username}@example.com"
+    # 测试环境未配置 SMTP，注册验证码直接由接口回传
+    code_resp = client.post("/api/auth/email-code/request",
+                            json={"email": email, "purpose": "register"})
+    assert code_resp.status_code == 202, code_resp.text
     resp = client.post("/api/auth/register", json={
-        "username": username, "password": password,
-        "email": email or f"{username}@example.com",
+        "username": username, "password": password, "email": email,
+        "code": code_resp.json()["dev_code"],
     })
     assert resp.status_code == 201, resp.text
     return resp.json()

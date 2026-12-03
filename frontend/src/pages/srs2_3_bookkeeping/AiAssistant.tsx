@@ -3,6 +3,7 @@ import { aiApi, categoryApi } from '../../api/endpoints'
 import type { AdviceOut, CategoryOut, DraftItem } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
+import { useAuth } from '../../auth/AuthContext'
 import { Icon } from '../../components/Icon'
 import { Card } from '../../components/ui'
 import { centsToYuan, isoToLocalInput, localInputToIso, sanitizeYuanInput, yuanToCents } from '../../utils/money'
@@ -20,6 +21,7 @@ interface ChatMsg {
 
 export default function AiAssistant() {
   const { toast } = useToast()
+  const { user } = useAuth()
   const [tab, setTab] = useState<Tab>('text')
   const [categories, setCategories] = useState<CategoryOut[]>([])
 
@@ -49,13 +51,31 @@ export default function AiAssistant() {
   const [question, setQuestion] = useState('')
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [chat, setChat] = useState<ChatMsg[]>([])
-  const chatEndRef = useRef<HTMLDivElement>(null)
+  const chatBoxRef = useRef<HTMLDivElement>(null)
+  // 建议记录按用户存本地，离开页面或刷新后仍可查看
+  const chatKey = `csaifm:advice:${user?.id ?? 'anonymous'}`
 
   useEffect(() => {
     categoryApi.list().then(setCategories).catch(() => setCategories([]))
   }, [])
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    try {
+      const raw = localStorage.getItem(chatKey)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) setChat(parsed)
+      } else {
+        setChat([])
+      }
+    } catch {
+      setChat([])
+    }
+  }, [chatKey])
+  useEffect(() => {
+    try { localStorage.setItem(chatKey, JSON.stringify(chat)) } catch { /* 隐私模式忽略 */ }
+  }, [chat, chatKey])
+  useEffect(() => {
+    if (chatBoxRef.current) chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight
   }, [chat])
 
   const catsFor = useCallback((type: 'income' | 'expense') =>
@@ -79,6 +99,7 @@ export default function AiAssistant() {
     try {
       const r = await aiApi.parseNl(nlText.trim())
       applyDraftResult(r.items, r.mode, r.notice)
+      setNlText('')
       if (r.items.length === 0) toast('未识别出消费信息，请换个说法', 'error')
     } catch (err) {
       toast(isApiError(err) ? err.message : '解析失败', 'error')
@@ -357,8 +378,12 @@ export default function AiAssistant() {
       </Card>
 
       {/* 消费建议对话 */}
-      <Card title="AI 消费建议" icon="message-circle">
-        <div className="chat mb16" style={{ maxHeight: 420, overflowY: 'auto' }}>
+      <Card title="AI 消费建议" icon="message-circle" extra={
+        chat.length > 0 ? (
+          <button className="btn btn-outline btn-sm" onClick={() => setChat([])}>清空记录</button>
+        ) : undefined
+      }>
+        <div ref={chatBoxRef} className="chat mb16" style={{ maxHeight: 420, overflowY: 'auto' }}>
           {chat.length === 0 && (
             <div className="state-box">
               <div className="empty-icon"><Icon name="message-circle" size={24} /></div>
@@ -384,7 +409,7 @@ export default function AiAssistant() {
               <div className={`chat-msg ${m.role === 'user' ? 'chat-user' : 'chat-bot'}`}>
                 {m.mode && (
                   <span className={`badge ${m.mode === 'demo' ? 'badge-warning' : 'badge-success'}`} style={{ marginBottom: 6 }}>
-                    {m.mode === 'demo' ? '演示模式' : '外部服务'}
+                    {m.mode === 'demo' ? '本地规则' : '外部服务'}
                   </span>
                 )}
                 <div>{m.text}</div>
@@ -415,7 +440,6 @@ export default function AiAssistant() {
               </div>
             </div>
           )}
-          <div ref={chatEndRef} />
         </div>
         <div className="chat-input-row">
           <input className="input" value={question} maxLength={500}

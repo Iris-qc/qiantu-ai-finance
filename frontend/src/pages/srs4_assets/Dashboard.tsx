@@ -183,7 +183,7 @@ export default function Dashboard() {
                   ) : (
                     <p className="small muted mt8">
                       月底预测：约 <span className="strong">¥{centsToYuan(f.predicted_cents)}</span>
-                      {' '}· 风险：<span className="strong">{f.risk_label}</span>
+                      {' '}· 风险：<span className={`strong ${f.risk === 'high' ? 'risk-high' : f.risk === 'potential' ? 'risk-potential' : ''}`}>{f.risk_label}</span>
                     </p>
                   )
                 )}

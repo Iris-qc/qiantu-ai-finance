@@ -501,6 +501,7 @@ a:focus:not(:focus-visible) { outline: none; }
    ============================================================ */
 .bottom-nav { display: none; }
 .topbar-ai { display: none; }
+.topbar-menu { display: none; }
 
 @media (max-width: 900px) {
   .sidebar { display: none; }
@@ -515,6 +516,7 @@ a:focus:not(:focus-visible) { outline: none; }
   .topbar-user { display: none; }
   .topbar-avatar { width: 32px; height: 32px; }
   .topbar-ai { display: inline-grid; }
+  .topbar-menu { display: inline-grid; }
   .icon-btn { width: 44px; height: 44px; }
   .mobile-links-card { display: block; }
 
@@ -1690,6 +1692,27 @@ a:focus:not(:focus-visible) { outline: none; }
   min-width: 0; color: var(--text-2); font-size: 13px;
 }
 .drawer-user .avatar { width: 30px; height: 30px; font-size: 12px; flex-shrink: 0; }
+
+/* 全局功能抽屉（手机端） */
+.nav-drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.nav-drawer-item {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0; background: transparent;
+  color: var(--text-2);
+  font-size: 14px; text-align: left;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.nav-drawer-item:hover { background: var(--card-2); }
+.nav-drawer-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 650; }
+.nav-drawer-item .nav-icon { display: grid; place-items: center; width: 24px; }
+.nav-drawer-item .nav-badge { margin-left: auto; }
 
 .chat { display: flex; flex-direction: column; gap: 14px; }
 

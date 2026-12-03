@@ -6,6 +6,8 @@ import { notificationApi } from '../api/endpoints'
 import { centsToYuan } from '../utils/money'
 import { BrandMark, Icon } from './Icon'
 import type { IconName } from './Icon'
+import NavDrawer from './NavDrawer'
+import type { NavGroup } from './NavDrawer'
 
 interface NavItem {
   to: string
@@ -76,6 +78,16 @@ export default function Layout() {
   const unread = useUnread()
   const current = NAV.find((n) => n.to === location.pathname)
   const initial = user?.username.slice(0, 1).toUpperCase() ?? '?'
+  const [drawerOpen, setDrawerOpen] = useState(false)
+
+  // 抽屉里展示全部功能，提醒带未读角标
+  const drawerGroups: NavGroup[] = NAV_GROUPS.map((g) => ({
+    label: g.label,
+    items: g.items.map((n) => ({
+      ...n,
+      badge: n.to === '/notifications' && unread > 0 ? unread : undefined,
+    })),
+  }))
 
   // 切换页面后回到顶部，避免从首页快捷入口进入 AI 助手时停在半屏
   useEffect(() => {
@@ -146,6 +158,15 @@ export default function Layout() {
           <div className="topbar-right">
             <button
               type="button"
+              className="icon-btn topbar-menu"
+              aria-label="全部功能"
+              title="全部功能"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Icon name="menu" size={19} />
+            </button>
+            <button
+              type="button"
               className={`icon-btn topbar-ai ${location.pathname === '/ai' ? 'active' : ''}`}
               aria-label="AI 助手"
               title="AI 助手"
@@ -189,6 +210,13 @@ export default function Layout() {
           </NavLink>
         ))}
       </nav>
+
+      <NavDrawer
+        open={drawerOpen}
+        groups={drawerGroups}
+        currentPath={location.pathname}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   )
 }

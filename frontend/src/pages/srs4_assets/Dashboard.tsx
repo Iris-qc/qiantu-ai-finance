@@ -114,7 +114,7 @@ export default function Dashboard() {
             <small>记录收入或支出</small>
           </span>
         </button>
-        <button type="button" className="quick-action" onClick={() => navigate('/ai')}>
+        <button type="button" className="quick-action" onClick={() => navigate('/bills#ai-bookkeeping')}>
           <span className="quick-icon"><Icon name="sparkles" size={19} /></span>
           <span>
             <strong>AI 智能记账</strong>

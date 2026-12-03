@@ -84,6 +84,19 @@ export default function Bills() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params])
 
+  useEffect(() => {
+    // 首页「AI 智能记账」入口带 #ai-bookkeeping，滚到该板块
+    if (location.hash === '#ai-bookkeeping') {
+      const t = setTimeout(() => {
+        document.getElementById('ai-bookkeeping')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        // 清掉锚点，避免刷新或再次进入时重复滚动
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }, 120)
+      return () => clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.hash])
+
   const expCats = useMemo(() => categories.filter((c) => c.kind === 'expense'), [categories])
   const incCats = useMemo(() => categories.filter((c) => c.kind === 'income'), [categories])
   const totalPages = data ? Math.max(Math.ceil(data.total / data.page_size), 1) : 1
@@ -229,7 +242,9 @@ export default function Bills() {
       </Card>
 
       {/* AI 智能记账：紧接「记一笔」下方，入账成功后刷新列表 */}
-      <AiBookkeeping onConfirmed={load} />
+      <div id="ai-bookkeeping">
+        <AiBookkeeping onConfirmed={load} />
+      </div>
 
       {/* 列表 */}
       <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">

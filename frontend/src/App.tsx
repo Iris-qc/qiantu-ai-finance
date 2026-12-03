@@ -32,7 +32,10 @@ function RequireProfile() {
   const { profile, loading, error, refresh } = useProfile()
   if (loading) return <Loading text="正在加载财务档案…" />
   if (error) return <ErrorBox text={error} onRetry={() => void refresh()} />
-  if (profile && !profile.initialized) return <Navigate to="/onboarding" replace />
+  // 刚登录的瞬间 token 已写入、档案请求尚未发起，此时 loading 仍是 false 且 profile 为 null。
+  // 若不拦住，子路由会拿到 null 的 profile 直接解引用而白屏。
+  if (!profile) return <Loading text="正在加载财务档案…" />
+  if (!profile.initialized) return <Navigate to="/onboarding" replace />
   return <Outlet />
 }
 

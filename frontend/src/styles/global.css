@@ -1625,6 +1625,72 @@ a:focus:not(:focus-visible) { outline: none; }
 /* ============================================================
    对话 / AI
    ============================================================ */
+
+/* 历史会话抽屉 */
+.drawer-root { position: fixed; inset: 0; z-index: 90; }
+.drawer-mask {
+  position: absolute; inset: 0;
+  background: rgba(8, 15, 30, 0.42);
+  animation: drawer-fade 0.18s var(--ease);
+}
+.drawer-panel {
+  position: absolute; top: 0; left: 0; bottom: 0;
+  width: min(86vw, 360px);
+  display: flex; flex-direction: column;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+  animation: drawer-in 0.22s var(--ease);
+}
+@keyframes drawer-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+
+.drawer-search {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 14px 10px;
+  color: var(--text-3);
+}
+.drawer-search .input { flex: 1; }
+.drawer-scroll { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.drawer-group { margin-top: 10px; }
+.drawer-group-label {
+  padding: 6px 10px;
+  font-size: 12px; font-weight: 600; color: var(--text-3);
+}
+.drawer-item {
+  display: flex; align-items: stretch;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s var(--ease);
+}
+.drawer-item:hover { background: var(--card-2); }
+.drawer-item.active { background: var(--primary-soft); }
+.drawer-item-main {
+  flex: 1; min-width: 0;
+  padding: 11px 4px 11px 12px;
+  border: 0; background: transparent;
+  color: var(--text); text-align: left;
+  font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  cursor: pointer;
+}
+.drawer-item.active .drawer-item-main { color: var(--primary); font-weight: 600; }
+.drawer-item-del {
+  display: grid; place-items: center;
+  width: 38px; border: 0; background: transparent;
+  color: var(--text-3); cursor: pointer;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.drawer-item-del:hover { color: var(--danger); background: var(--expense-soft); }
+.drawer-foot {
+  border-top: 1px solid var(--border);
+  padding: 12px 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.drawer-user {
+  display: flex; align-items: center; gap: 8px;
+  min-width: 0; color: var(--text-2); font-size: 13px;
+}
+.drawer-user .avatar { width: 30px; height: 30px; font-size: 12px; flex-shrink: 0; }
+
 .chat { display: flex; flex-direction: column; gap: 14px; }
 
 .chat-row {

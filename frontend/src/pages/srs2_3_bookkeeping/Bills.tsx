@@ -6,6 +6,7 @@ import type { BillListOut, BillOut, BillType, CategoryOut } from '../../api/type
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
 import { Icon, billIcon } from '../../components/Icon'
+import AiBookkeeping from './AiBookkeeping'
 import {
   Card, ConfirmDialog, DirectionMoney, Empty, ErrorBox, Field, Loading, Modal,
 } from '../../components/ui'
@@ -226,6 +227,9 @@ export default function Bills() {
           )}
         </div>
       </Card>
+
+      {/* AI 智能记账：紧接「记一笔」下方，入账成功后刷新列表 */}
+      <AiBookkeeping onConfirmed={load} />
 
       {/* 列表 */}
       <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">

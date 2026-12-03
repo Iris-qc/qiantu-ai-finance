@@ -1,0 +1,120 @@
+// AI 消费建议历史会话抽屉：左侧滑出、搜索、按时间分组、新建/删除会话。
+import { useEffect, useMemo, useState } from 'react'
+import { Icon } from './Icon'
+import type { ChatMsg } from '../pages/srs2_3_bookkeeping/AiAssistant'
+
+export interface ChatSession {
+  id: string
+  title: string
+  messages: ChatMsg[]
+  createdAt: number
+  updatedAt: number
+}
+
+interface Props {
+  open: boolean
+  sessions: ChatSession[]
+  currentId: string
+  userEmail?: string
+  onClose: () => void
+  onSelect: (id: string) => void
+  onCreate: () => void
+  onDelete: (id: string) => void
+}
+
+type Group = '今天' | '昨天' | '7天内' | '30天内' | '更早'
+
+function groupOf(ts: number): Group {
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const d = new Date(ts)
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diff = Math.round((today - day) / 86400000)
+  if (diff <= 0) return '今天'
+  if (diff === 1) return '昨天'
+  if (diff <= 7) return '7天内'
+  if (diff <= 30) return '30天内'
+  return '更早'
+}
+
+const GROUP_ORDER: Group[] = ['今天', '昨天', '7天内', '30天内', '更早']
+
+export default function AdviceSidebar({
+  open, sessions, currentId, userEmail, onClose, onSelect, onCreate, onDelete,
+}: Props) {
+  const [keyword, setKeyword] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  const grouped = useMemo(() => {
+    const q = keyword.trim().toLowerCase()
+    const list = sessions
+      .filter((s) => !q || s.title.toLowerCase().includes(q))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    const map = new Map<Group, ChatSession[]>()
+    for (const s of list) {
+      const g = groupOf(s.updatedAt)
+      const arr = map.get(g) ?? []
+      arr.push(s)
+      map.set(g, arr)
+    }
+    return map
+  }, [sessions, keyword])
+
+  if (!open) return null
+
+  return (
+    <div className="drawer-root">
+      <div className="drawer-mask" onClick={onClose} />
+      <aside className="drawer-panel" role="dialog" aria-label="历史对话">
+        <div className="drawer-search">
+          <Icon name="search" size={16} />
+          <input className="input" value={keyword} placeholder="搜索对话内容…"
+                 onChange={(e) => setKeyword(e.target.value)} />
+        </div>
+
+        <div className="drawer-scroll">
+          {GROUP_ORDER.map((g) => {
+            const items = grouped.get(g)
+            if (!items || items.length === 0) return null
+            return (
+              <div key={g} className="drawer-group">
+                <div className="drawer-group-label">{g}</div>
+                {items.map((s) => (
+                  <div key={s.id} className={`drawer-item ${s.id === currentId ? 'active' : ''}`}>
+                    <button type="button" className="drawer-item-main" onClick={() => onSelect(s.id)}>
+                      {s.title}
+                    </button>
+                    <button type="button" className="drawer-item-del" title="删除对话"
+                            aria-label={`删除对话：${s.title}`}
+                            onClick={() => onDelete(s.id)}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+          {keyword.trim() && sessions.every((s) => !s.title.toLowerCase().includes(keyword.trim().toLowerCase())) && (
+            <div className="state-box"><p>没有匹配的对话</p></div>
+          )}
+        </div>
+
+        <div className="drawer-foot">
+          <div className="drawer-user">
+            <span className="avatar">{userEmail?.slice(0, 1).toUpperCase() ?? '?'}</span>
+            <span className="ellipsis">{userEmail ?? '未登录'}</span>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onCreate}>
+            <Icon name="plus" size={14} />新建对话
+          </button>
+        </div>
+      </aside>
+    </div>
+  )
+}

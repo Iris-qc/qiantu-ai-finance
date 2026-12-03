@@ -17,7 +17,8 @@ class ProfileUpdateIn(BaseModel):
 
 
 class ProfileEmailIn(BaseModel):
-    email: EmailStr
+    email: EmailStr = Field(description="待更换的新邮箱")
+    code: str = Field(pattern=r"^\d{6}$", description="发送至新邮箱的 6 位验证码")
 
 
 class CalibrateIn(BaseModel):

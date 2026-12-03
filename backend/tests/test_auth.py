@@ -109,3 +109,51 @@ def test_password_reset_unknown_email(client):
                     json={"email": "nobody@example.com"})
     assert r.status_code == 404
     assert r.json()["detail"]["code"] == "EMAIL_NOT_FOUND"
+
+
+def test_chinese_and_long_username(client):
+    register(client, username="张三同学", email="zhangsan@example.com")
+    r = client.post("/api/auth/login", json={"username": "张三同学", "password": "Passw0rd123"})
+    assert r.status_code == 200
+    long_name = "超长用户名" * 20
+    data = register(client, username=long_name, email="longname@example.com")
+    assert data["user"]["username"] == long_name
+
+
+def test_email_code_login_demo_flow(client):
+    register(client)
+    r = client.post("/api/auth/email-code/request",
+                    json={"email": "alice@example.com", "purpose": "login"})
+    assert r.status_code == 202
+    body = r.json()
+    assert body["dev_mode"] is True
+    r = client.post("/api/auth/email-code/login",
+                    json={"email": "alice@example.com", "code": body["dev_code"]})
+    assert r.status_code == 200
+    assert r.json()["user"]["username"] == "alice"
+
+
+def test_email_code_login_unknown_email(client):
+    r = client.post("/api/auth/email-code/request",
+                    json={"email": "nobody@example.com", "purpose": "login"})
+    assert r.status_code == 404
+    assert r.json()["detail"]["code"] == "EMAIL_NOT_FOUND"
+
+
+def test_change_email_requires_verification(client):
+    data = register(client)
+    h = auth_header(data["access_token"])
+    # 没有验证码不得更换
+    r = client.put("/api/profile/email",
+                   json={"email": "new@example.com", "code": "000000"}, headers=h)
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "INVALID_CODE"
+    # 向新邮箱发码后验证通过才更新
+    r = client.post("/api/auth/email-code/request",
+                    json={"email": "new@example.com", "purpose": "bind"})
+    assert r.status_code == 202
+    code = r.json()["dev_code"]
+    r = client.put("/api/profile/email",
+                   json={"email": "new@example.com", "code": code}, headers=h)
+    assert r.status_code == 200
+    assert client.get("/api/auth/me", headers=h).json()["email"] == "new@example.com"

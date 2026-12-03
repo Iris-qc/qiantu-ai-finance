@@ -13,6 +13,11 @@ export const authApi = {
     api.post<TokenOut>('/auth/register', body),
   login: (body: { username: string; password: string }) =>
     api.post<TokenOut>('/auth/login', body),
+  sendCode: (email: string, purpose: 'login' | 'bind') =>
+    api.post<{ message: string; dev_mode?: boolean; dev_code?: string }>(
+      '/auth/email-code/request', { email, purpose }),
+  loginByCode: (body: { email: string; code: string }) =>
+    api.post<TokenOut>('/auth/email-code/login', body),
   me: () => api.get<UserOut>('/auth/me'),
   requestReset: (email: string) =>
     api.post<{ message: string; dev_mode?: boolean; dev_code?: string }>(
@@ -30,7 +35,8 @@ export const profileApi = {
     api.put<ProfileOut>('/profile', body),
   calibrate: (body: { actual_assets_cents: number }) =>
     api.post<ProfileOut>('/profile/calibrate', body),
-  bindEmail: (email: string) => api.put<{ message: string }>('/profile/email', { email }),
+  bindEmail: (body: { email: string; code: string }) =>
+    api.put<{ message: string }>('/profile/email', body),
 }
 
 // —— 分类 ——

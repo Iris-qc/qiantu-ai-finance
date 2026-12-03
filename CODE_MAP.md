@@ -6,7 +6,7 @@
 
 | 需求编号 | 功能 | 接口层api | 业务服务services | 数据模型models | 数据契约schemas | 前端页面pages |
 |---|---|---|---|---|---|---|
-| SRS-1.1/1.2/1.4 | 注册、登录退出、重置密码 | srs1_identity/auth.py | providers/mail.py | srs1_identity/user.py·password_reset.py | srs1_identity/auth.py | srs1_identity/Login·Register·ForgotPassword |
+| SRS-1.1/1.2/1.4 | 注册、密码/验证码登录、邮箱验证更换、重置密码 | srs1_identity/auth.py·profile.py | verification.py·providers/mail.py | srs1_identity/user.py·password_reset.py | srs1_identity/auth.py·profile.py | srs1_identity/Login·Register·ForgotPassword·Settings |
 | SRS-1.3 | 初始化财务资料 | srs1_identity/profile.py | — | srs1_identity/profile.py | srs1_identity/profile.py | srs1_identity/Onboarding·Settings |
 | SRS-2.1/3.1 | 手动记账、账单查询改删 | srs2_3_bookkeeping/bills.py | — | srs2_3_bookkeeping/bill.py | srs2_3_bookkeeping/bill.py | srs2_3_bookkeeping/Bills |
 | SRS-2.2 | 自然语言记账 | srs2_3_bookkeeping/ai.py | srs2_entry/parsing.py·providers/llm.py | — | srs2_3_bookkeeping/ai.py | srs2_3_bookkeeping/AiAssistant |
@@ -27,9 +27,9 @@
 | 编号 | 功能项 | 类型 | 落点 | 状态 |
 |---|---|---|---|---|
 | SRS-1.1.0 | 用户注册 | 基础 | api/srs1_identity/auth.py·models/srs1_identity/user.py | 已实现 |
-| SRS-1.2.0 | 用户登录与退出 | 基础 | api/srs1_identity/auth.py·core/security.py | 已实现 |
+| SRS-1.2.0 | 用户登录与退出 | 基础 | api/srs1_identity/auth.py·core/security.py·services/verification.py | 已实现（含邮箱验证码登录） |
 | SRS-1.3.0 | 初始化财务资料 | 基础 | api/srs1_identity/profile.py·pages/srs1_identity/Onboarding | 已实现 |
-| SRS-1.4.0 | 重置密码 | 扩展 | api/srs1_identity/auth.py·providers/mail.py·models/srs1_identity/password_reset.py | 已实现 |
+| SRS-1.4.0 | 重置密码、邮箱验证更换 | 扩展 | api/srs1_identity/auth.py·profile.py·services/verification.py·providers/mail.py | 已实现 |
 | SRS-2.1.0 | 手动记账 | 基础 | api/srs2_3_bookkeeping/bills.py·pages/srs2_3_bookkeeping/Bills | 已实现 |
 | SRS-2.2.0 | 自然语言记账 | 基础 | services/srs2_entry/parsing.py·providers/llm.py | 已实现（Qwen3-VL-8B 抽取，分类限用户已有分类） |
 | SRS-2.3.0 | 语音记账 | 基础 | services/providers/speech.py | 已实现（硅基流动 SenseVoiceSmall） |

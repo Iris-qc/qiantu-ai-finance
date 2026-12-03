@@ -11,6 +11,7 @@ from ...models import Bill, Profile, User
 from ...schemas.srs1_identity.profile import CalibrateIn, ProfileEmailIn, ProfileInitIn, ProfileOut, ProfileUpdateIn
 from ...schemas.srs1_identity.auth import RegisterIn
 from ...services.assets import ADJUSTMENT_CATEGORY, asset_breakdown, current_assets
+from ...services.verification import consume_code
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -98,16 +99,19 @@ def calibrate(body: CalibrateIn, user: User = Depends(get_current_user),
 
 
 @router.put("/email", response_model=dict)
-def bind_email(body: ProfileEmailIn, user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)):
-    """绑定/修改邮箱（用于找回密码）。"""
-    if body.email == user.email:
+def change_email(body: ProfileEmailIn, user: User = Depends(get_current_user),
+                 db: Session = Depends(get_db)):
+    """更换邮箱：必须凭发往新邮箱的验证码，防止误绑他人邮箱。"""
+    email = str(body.email).lower()
+    if email == user.email:
         return {"message": "邮箱未变化"}
     email_exists = db.execute(
-        select(User).where(User.email == str(body.email), User.id != user.id)
+        select(User).where(User.email == email, User.id != user.id)
     ).scalar_one_or_none()
     if email_exists:
         raise biz_error("EMAIL_TAKEN", "该邮箱已被其他账号绑定")
-    user.email = str(body.email)
+    if not consume_code(db, email, "bind", body.code):
+        raise biz_error("INVALID_CODE", "验证码无效或已过期，请重新发送到新邮箱")
+    user.email = email
     db.commit()
     return {"message": "邮箱已更新"}

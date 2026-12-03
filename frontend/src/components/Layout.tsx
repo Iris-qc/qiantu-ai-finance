@@ -27,7 +27,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: '规划',
     items: [
-      { to: '/ai', label: 'AI 助手', icon: 'sparkles', mobile: false },
+      { to: '/ai', label: 'AI 助手', icon: 'sparkles', mobile: true },
       { to: '/goals', label: '储蓄目标', icon: 'target', mobile: false },
     ],
   },

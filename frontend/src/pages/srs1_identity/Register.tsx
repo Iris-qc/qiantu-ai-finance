@@ -5,7 +5,6 @@ import { useAuth } from '../../auth/AuthContext'
 import { isApiError } from '../../api/client'
 import AuthShell from '../../components/AuthShell'
 
-const USERNAME_RE = /^[A-Za-z0-9_-]{4,12}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Register() {
@@ -23,8 +22,8 @@ export default function Register() {
     e.preventDefault()
     setFieldErrors({})
     const fe: Record<string, string> = {}
-    if (!USERNAME_RE.test(username.trim())) {
-      fe.username = '用户名需为 4-12 位字母、数字、下划线或连字符'
+    if (!username.trim()) {
+      fe.username = '请输入用户名'
     }
     if (password.length < 8 || password.length > 20) {
       fe.password = '密码需为 8-20 位'
@@ -66,7 +65,7 @@ export default function Register() {
           <span className="field-label">用户名<span className="required">*</span></span>
           <input className={`input ${fieldErrors.username ? 'invalid' : ''}`} value={username}
                  autoComplete="username"
-                 onChange={(e) => setUsername(e.target.value)} placeholder="4-12 位字母/数字/下划线" />
+                 onChange={(e) => setUsername(e.target.value)} placeholder="支持中文，唯一即可" />
           {fieldErrors.username && <span className="field-hint" style={{ color: 'var(--expense)' }}>{fieldErrors.username}</span>}
           <span className="field-hint">用户名唯一，注册后不可修改</span>
         </label>

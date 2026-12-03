@@ -10,6 +10,7 @@ interface AuthState {
   /** 启动时是否还在恢复登录态 */
   booting: boolean
   login: (username: string, password: string) => Promise<void>
+  loginByCode: (email: string, code: string) => Promise<void>
   register: (username: string, password: string, email: string) => Promise<void>
   logout: () => void
   refreshMe: () => Promise<void>
@@ -57,6 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyToken(await authApi.login({ username, password }))
   }, [applyToken])
 
+  const loginByCode = useCallback(async (email: string, code: string) => {
+    applyToken(await authApi.loginByCode({ email, code }))
+  }, [applyToken])
+
   const register = useCallback(async (username: string, password: string, email: string) => {
     applyToken(await authApi.register({ username, password, email }))
   }, [applyToken])
@@ -73,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, token, booting, login, register, logout, refreshMe }}>
+    <AuthContext.Provider value={{ user, token, booting, login, loginByCode, register, logout, refreshMe }}>
       {children}
     </AuthContext.Provider>
   )

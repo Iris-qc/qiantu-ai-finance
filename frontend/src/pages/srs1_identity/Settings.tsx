@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { useProfile } from '../../auth/ProfileContext'
-import { categoryApi, profileApi } from '../../api/endpoints'
+import { authApi, categoryApi, profileApi } from '../../api/endpoints'
 import type { CategoryOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
@@ -14,19 +14,26 @@ import type { ThemeMode } from '../../utils/theme'
 import { getCurrentVersion, isNativeApp } from '../../utils/appUpdate'
 
 export default function Settings() {
-  const { user, logout } = useAuth()
+  const { user, logout, refreshMe } = useAuth()
   const { profile, loading, error, refresh } = useProfile()
   const { toast } = useToast()
   const navigate = useNavigate()
 
   const [categories, setCategories] = useState<CategoryOut[]>([])
   const [catBusy, setCatBusy] = useState(false)
+  const [catManage, setCatManage] = useState(false)
 
   const [allowance, setAllowance] = useState('')
   const [allowanceDay, setAllowanceDay] = useState('1')
   const [allowanceBusy, setAllowanceBusy] = useState(false)
 
-  const [email, setEmail] = useState('')
+  // 邮箱更换：必须凭发往新邮箱的验证码
+  const [emailModal, setEmailModal] = useState(false)
+  const [newEmail, setNewEmail] = useState('')
+  const [emailCode, setEmailCode] = useState('')
+  const [emailNotice, setEmailNotice] = useState('')
+  const [emailDevCode, setEmailDevCode] = useState('')
+  const [emailCountdown, setEmailCountdown] = useState(0)
   const [emailBusy, setEmailBusy] = useState(false)
 
   const [calibOpen, setCalibOpen] = useState(false)
@@ -70,8 +77,10 @@ export default function Settings() {
     }
   }, [profile])
   useEffect(() => {
-    if (user) setEmail(user.email ?? '')
-  }, [user])
+    if (emailCountdown <= 0) return
+    const t = window.setTimeout(() => setEmailCountdown((n) => n - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [emailCountdown])
 
   const expCats = useMemo(() => categories.filter((c) => c.kind === 'expense'), [categories])
   const incCats = useMemo(() => categories.filter((c) => c.kind === 'income'), [categories])
@@ -93,17 +102,50 @@ export default function Settings() {
     }
   }
 
-  async function saveEmail() {
-    const e = email.trim()
-    if (!e) { toast('邮箱不能为空', 'error'); return }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { toast('邮箱格式不正确', 'error'); return }
+  function openEmailModal() {
+    setNewEmail('')
+    setEmailCode('')
+    setEmailNotice('')
+    setEmailDevCode('')
+    setEmailCountdown(0)
+    setEmailModal(true)
+  }
+
+  async function sendEmailCode() {
+    setEmailNotice('')
+    const e = newEmail.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { toast('请输入正确的新邮箱', 'error'); return }
     setEmailBusy(true)
     try {
-      const r = await profileApi.bindEmail(e)
+      const r = await authApi.sendCode(e, 'bind')
+      setEmailNotice(r.message)
+      setEmailDevCode('')
+      setEmailCode('')
+      if (r.dev_mode && r.dev_code) {
+        setEmailDevCode(r.dev_code)
+        setEmailCode(r.dev_code)
+      }
+      setEmailCountdown(60)
+    } catch (err) {
+      toast(isApiError(err) ? err.message : '验证码发送失败', 'error')
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
+  async function confirmEmailChange() {
+    const e = newEmail.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { toast('请输入正确的新邮箱', 'error'); return }
+    if (!/^\d{6}$/.test(emailCode)) { toast('请输入 6 位验证码', 'error'); return }
+    setEmailBusy(true)
+    try {
+      const r = await profileApi.bindEmail({ email: e, code: emailCode })
       toast(r.message, 'success')
+      setEmailModal(false)
+      await refreshMe()
       await refresh()
     } catch (err) {
-      toast(isApiError(err) ? err.message : '保存失败', 'error')
+      toast(isApiError(err) ? err.message : '更换失败', 'error')
     } finally {
       setEmailBusy(false)
     }
@@ -181,13 +223,12 @@ export default function Settings() {
           <Field label="用户名（注册后不可修改）">
             <input className="input" value={user?.username ?? ''} disabled />
           </Field>
-          <Field label="邮箱（用于找回密码）">
+          <Field label="邮箱（用于找回密码与验证码登录）">
             <div className="flex gap8">
-              <input className="input" type="email" value={email}
-                     onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-              <button className="btn btn-outline" disabled={emailBusy} onClick={() => void saveEmail()}>
-                <Icon name="check" size={15} />
-                {emailBusy ? '保存中…' : '保存'}
+              <input className="input" type="email" value={user?.email ?? ''} disabled placeholder="未绑定" />
+              <button className="btn btn-outline" onClick={openEmailModal}>
+                <Icon name="refresh" size={15} />
+                更换
               </button>
             </div>
           </Field>
@@ -264,22 +305,26 @@ export default function Settings() {
 
       {/* 分类管理 */}
       <Card title="分类管理" icon="receipt" extra={
-        <button className="btn btn-primary btn-sm" onClick={() => openCatModal('create')}>
-          <Icon name="plus" size={14} />
-          新建分类
-        </button>
+        <div className="flex gap8">
+          <button className={`btn btn-sm ${catManage ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setCatManage((v) => !v)}>
+            {catManage ? '完成管理' : '管理'}
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => openCatModal('create')}>
+            <Icon name="plus" size={14} />
+            新建分类
+          </button>
+        </div>
       }>
         <h3 className="muted small mb8">支出分类</h3>
         <div className="chips mb16">
           {expCats.map((c) => (
             <span key={c.id} className="chip" style={{ cursor: 'default' }}>
               {c.name}
-              {c.is_builtin
-                ? <span className="small muted">（内置）</span>
-                : <>
-                    <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
-                    <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
-                  </>}
+              {catManage && !c.is_builtin && <>
+                <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
+                <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
+              </>}
             </span>
           ))}
         </div>
@@ -288,16 +333,14 @@ export default function Settings() {
           {incCats.map((c) => (
             <span key={c.id} className="chip" style={{ cursor: 'default' }}>
               {c.name}
-              {c.is_builtin
-                ? <span className="small muted">（内置）</span>
-                : <>
-                    <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
-                    <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
-                  </>}
+              {catManage && !c.is_builtin && <>
+                <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
+                <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
+              </>}
             </span>
           ))}
         </div>
-        <p className="small muted mt16">内置分类不可修改；删除自定义分类后，历史账单仍显示原分类名称。</p>
+        <p className="small muted mt16">点击「管理」后可修改或删除自定义分类；内置分类不可修改。删除后历史账单仍显示原分类名称。</p>
       </Card>
 
       {/* 更多功能（移动端入口） */}
@@ -329,6 +372,40 @@ export default function Settings() {
             : '网页版打开或刷新页面即为最新版本。'}
         </p>
       </Card>
+
+      {/* 邮箱更换弹窗 */}
+      <Modal open={emailModal} title="更换邮箱" onClose={() => setEmailModal(false)}
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setEmailModal(false)} disabled={emailBusy}>取消</button>
+            <button className="btn btn-primary" onClick={() => void confirmEmailChange()} disabled={emailBusy}>
+              {emailBusy ? '处理中…' : '确认更换'}
+            </button>
+          </>
+        }>
+        <Field label="新邮箱" required hint="验证码将发送到这个邮箱；验证通过后才会更新">
+          <input className="input" type="email" value={newEmail}
+                 onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" />
+        </Field>
+        <Field label="6 位验证码" required>
+          <div className="flex gap8">
+            <input className="input" value={emailCode} inputMode="numeric" maxLength={6}
+                   onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ''))}
+                   placeholder="新邮箱收到的验证码" />
+            <button className="btn btn-outline" disabled={emailBusy || emailCountdown > 0}
+                    onClick={() => void sendEmailCode()}>
+              {emailCountdown > 0 ? `${emailCountdown}s` : '获取验证码'}
+            </button>
+          </div>
+        </Field>
+        {emailNotice && <div className="notice-info">{emailNotice}</div>}
+        {emailDevCode && (
+          <div className="notice-info" style={{ marginTop: 8 }}>
+            演示验证码：<span className="strong" style={{ fontSize: 18, letterSpacing: 2 }}>{emailDevCode}</span>
+            （已自动填入，配置真实 SMTP 后此提示不再出现）
+          </div>
+        )}
+      </Modal>
 
       {/* 校准弹窗 */}
       <Modal open={calibOpen} title="资产校准" onClose={() => setCalibOpen(false)}

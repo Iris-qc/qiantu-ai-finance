@@ -1,22 +1,23 @@
 """认证相关 schema。"""
 import re
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{4,12}$")
 PASSWORD_RE = re.compile(r"^[A-Za-z0-9_!@#$%^*()+.-]{8,20}$")
 
 
 class RegisterIn(BaseModel):
-    username: str = Field(description="唯一用户名，4-12 位字母/数字/下划线/连字符，注册后不可修改")
+    username: str = Field(description="唯一用户名，支持中文，长度不限，注册后不可修改")
     password: str = Field(description="8-20 位，需同时包含字母和数字")
     email: EmailStr = Field(description="注册邮箱，合法格式且全局唯一，用于找回密码")
 
     @field_validator("username")
     @classmethod
     def check_username(cls, v: str) -> str:
-        if not USERNAME_RE.match(v):
-            raise ValueError("用户名需为 4-12 位字母、数字、下划线或连字符")
+        v = v.strip()
+        if not v:
+            raise ValueError("用户名不能为空")
         return v
 
     @field_validator("password")
@@ -32,6 +33,16 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     username: str
     password: str
+
+
+class EmailCodeRequestIn(BaseModel):
+    email: EmailStr
+    purpose: Literal["login", "bind"] = Field(description="login=验证码登录；bind=更换邮箱")
+
+
+class EmailCodeLoginIn(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$", description="6 位数字验证码")
 
 
 class TokenOut(BaseModel):

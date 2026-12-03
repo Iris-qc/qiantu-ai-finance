@@ -518,7 +518,6 @@ a:focus:not(:focus-visible) { outline: none; }
   .topbar-ai { display: inline-grid; }
   .topbar-menu { display: inline-grid; }
   .icon-btn { width: 44px; height: 44px; }
-  .mobile-links-card { display: block; }
 
   .bottom-nav {
     display: flex;
@@ -549,6 +548,12 @@ a:focus:not(:focus-visible) { outline: none; }
     white-space: nowrap;
     border-radius: 10px;
     transition: color 0.16s var(--ease);
+    /* 兼容 button 形态的「更多」入口 */
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    padding: 0;
+    cursor: pointer;
   }
 
   .bottom-icon {
@@ -2102,7 +2107,6 @@ a:focus:not(:focus-visible) { outline: none; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 设置页“更多功能”入口只在移动端显示 */
-.mobile-links-card { display: none; }
 
 /* 表格在窄屏默认隐藏，账单页移动端用卡片式列表 */
 .table-wrap.desktop-only { display: block; }
@@ -2158,7 +2162,6 @@ a:focus:not(:focus-visible) { outline: none; }
   .hero-pill { display: none; }
   .table-wrap.desktop-only { display: none; }
   .mobile-bills { display: block; }
-  .mobile-links-card { display: block; }
 }
 
 @media (max-width: 560px) {

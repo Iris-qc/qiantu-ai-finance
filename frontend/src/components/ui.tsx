@@ -1,5 +1,6 @@
 // 通用 UI 小组件：金额文本、进度条、加载/空/错误状态、弹窗、卡片
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { centsToYuan } from '../utils/money'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
@@ -104,7 +105,9 @@ export function Modal({ open, title, onClose, children, footer }: {
   footer?: ReactNode
 }) {
   if (!open) return null
-  return (
+  // 挂载到 body：避免被 .content 内带 transform/filter 的祖先影响，
+  // 保证 position:fixed 始终相对视口居中，而不是相对整个页面。
+  return createPortal(
     <div className="modal-mask" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}
            onClick={(e) => e.stopPropagation()}>
@@ -117,7 +120,8 @@ export function Modal({ open, title, onClose, children, footer }: {
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

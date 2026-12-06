@@ -1,5 +1,6 @@
 // AI 消费建议历史会话抽屉：左侧滑出、搜索、按时间分组、新建/删除会话。
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 import type { ChatMsg } from '../pages/srs2_3_bookkeeping/AiAssistant'
 
@@ -76,7 +77,8 @@ export default function AdviceSidebar({
 
   if (!open) return null
 
-  return (
+  // 挂到 body，避免页面 .content 的 transform 动画让 fixed 退化成相对页面定位。
+  return createPortal(
     <div className="drawer-root">
       <div className="drawer-mask" onClick={onClose} />
       <aside className="drawer-panel" role="dialog" aria-label="历史对话">
@@ -124,6 +126,7 @@ export default function AdviceSidebar({
           </button>
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   )
 }

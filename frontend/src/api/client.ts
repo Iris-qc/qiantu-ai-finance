@@ -109,8 +109,8 @@ export const api = {
 
 /**
  * 下载 PDF（携带 token）。
- * saveOnly=true：原生端直接写入手机「文档」目录，不弹分享面板；网页端等同普通下载。
- * saveOnly=false：原生端写缓存并调起系统分享面板，方便转发。
+ * saveOnly=true：原生端先写入手机「文档」目录（已落盘），再弹出分享面板；取消分享文件也已保存。网页端等同普通下载。
+ * saveOnly=false：原生端只写缓存并调起系统分享面板，方便转发。
  */
 export async function downloadPdf(path: string, filename: string, saveOnly = false): Promise<string> {
   const token = getToken()
@@ -124,12 +124,23 @@ export async function downloadPdf(path: string, filename: string, saveOnly = fal
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(blob)
     if (saveOnly) {
-      await Filesystem.writeFile({
+      // 先落到「文档」目录，再弹分享面板：即使用户取消分享，文件也已保存。
+      const saved = await Filesystem.writeFile({
         path: filename,
         data: base64,
         directory: Directory.Documents,
         recursive: true,
       })
+      try {
+        await Share.share({
+          title: filename,
+          text: filename,
+          url: saved.uri,
+          dialogTitle: '已保存到文档，可继续分享',
+        })
+      } catch {
+        // 用户取消分享会抛错，文件已保存，忽略即可。
+      }
       return `文档/${filename}`
     }
     const saved = await Filesystem.writeFile({

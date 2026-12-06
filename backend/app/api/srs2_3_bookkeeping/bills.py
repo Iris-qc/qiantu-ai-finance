@@ -13,11 +13,18 @@ from sqlalchemy.orm import Session
 from ...core import timeutil
 from ...core.deps import clamp_page, get_current_user, get_db
 from ...core.errors import biz_error, not_found
-from ...models import Bill, Category, User
+from ...models import Bill, Category, Profile, User
 from ...schemas.srs2_3_bookkeeping.bill import BillIn, BillListOut, BillOut, BillUpdateIn
 from ...services import anomalies, budgets
+from ...services.srs9_alerts.allowance import sync_allowance_notification
 
 router = APIRouter(prefix="/bills", tags=["bills"])
+
+
+def _sync_allowance_after_bill(db: Session, user_id: int) -> None:
+    """账单变动后同步发放日提醒：本月记了生活费收入就撤掉。"""
+    p = db.execute(select(Profile).where(Profile.user_id == user_id)).scalar_one_or_none()
+    sync_allowance_notification(db, user_id, p)
 
 
 def _resolve_category(db: Session, user_id: int, category_id: int, bill_type: str) -> Category:
@@ -95,6 +102,7 @@ def _write_bill(db: Session, user_id: int, *, bill_type: str, amount_cents: int,
     db.flush()
     budgets.sync_budget_for_month(db, user_id, timeutil.local_date(bill.occurred_at))
     anomalies.evaluate_bill(db, bill)
+    _sync_allowance_after_bill(db, user_id)
     return bill
 
 
@@ -144,6 +152,7 @@ def update_bill(bill_id: int, body: BillUpdateIn, user: User = Depends(get_curre
     for m in {old_month.replace(day=1), new_month.replace(day=1)}:
         budgets.sync_budget_for_month(db, user.id, m)
     anomalies.evaluate_bill(db, bill)
+    _sync_allowance_after_bill(db, user.id)
     db.commit()
     db.refresh(bill)
     return bill
@@ -162,4 +171,5 @@ def delete_bill(bill_id: int, user: User = Depends(get_current_user), db: Sessio
     db.flush()
     anomalies.cleanup_for_deleted_bill(db, snapshot)
     budgets.sync_budget_for_month(db, user.id, month)
+    _sync_allowance_after_bill(db, user.id)
     db.commit()

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Notification
 
-NOTIFICATION_KINDS = {"budget", "anomaly", "goal"}
+NOTIFICATION_KINDS = {"budget", "anomaly", "goal", "allowance"}
 NOTIFICATION_LEVELS = {"info", "warning", "danger"}
 MAX_DEDUP_KEY_LENGTH = 80
 

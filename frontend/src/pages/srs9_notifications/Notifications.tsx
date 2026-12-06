@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { notificationApi } from '../../api/endpoints'
 import type { NotificationListOut } from '../../api/types'
 import { useToast } from '../../components/Toast'
@@ -7,8 +8,12 @@ import type { IconName } from '../../components/Icon'
 import { Card, Empty, ErrorBox, Loading } from '../../components/ui'
 import { formatDateTime } from '../../utils/money'
 
-const KIND_LABEL: Record<string, string> = { budget: '预算', anomaly: '异常消费', goal: '储蓄目标' }
-const KIND_ICON: Record<string, IconName> = { budget: 'wallet', anomaly: 'alert-triangle', goal: 'target' }
+const KIND_LABEL: Record<string, string> = {
+  budget: '预算', anomaly: '异常消费', goal: '储蓄目标', allowance: '生活费',
+}
+const KIND_ICON: Record<string, IconName> = {
+  budget: 'wallet', anomaly: 'alert-triangle', goal: 'target', allowance: 'coins',
+}
 const LEVEL_BADGE: Record<string, string> = {
   info: 'badge-info', warning: 'badge-warning', danger: 'badge-danger',
 }
@@ -16,6 +21,7 @@ const PAGE_SIZE = 20
 
 export default function Notifications() {
   const { toast } = useToast()
+  const navigate = useNavigate()
   const [data, setData] = useState<NotificationListOut | null>(null)
   const [kindFilter, setKindFilter] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
@@ -84,7 +90,7 @@ export default function Notifications() {
               <Icon name="bell" size={13} />
               只看未读
             </button>
-            {(['', 'budget', 'anomaly', 'goal'] as const).map((k) => (
+            {(['', 'budget', 'anomaly', 'goal', 'allowance'] as const).map((k) => (
               <button key={k} className={`chip ${kindFilter === k ? 'active' : ''}`}
                       onClick={() => changeKind(k)}>
                 {k === '' ? '全部' : KIND_LABEL[k]}
@@ -124,6 +130,14 @@ export default function Notifications() {
                       <div className="bill-sub">{formatDateTime(n.created_at)}</div>
                     </div>
                     <div className="bill-actions">
+                      {n.kind === 'allowance' && (
+                        <button className="btn btn-outline btn-sm" onClick={() => {
+                          void markRead(n.id)
+                          navigate('/bills?allowance=1')
+                        }}>
+                          <Icon name="wallet" size={13} />去记账
+                        </button>
+                      )}
                       {unread ? (
                         <button className="btn-inline" onClick={() => void markRead(n.id)}>
                           <Icon name="check" size={13} />标为已读

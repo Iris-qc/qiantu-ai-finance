@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useState } from 'react'
 import { downloadPdf } from '../../api/client'
 import { reportApi } from '../../api/endpoints'
@@ -75,18 +76,21 @@ export default function Reports() {
     }
   }
 
-  async function doDownload(rep: ReportOut) {
+  async function doDownload(rep: ReportOut, saveOnly = false) {
     if (pdfBusy) {
-      toast('正在生成 PDF，请稍候', 'info')
+      toast('正在处理 PDF，请稍候', 'info')
       return
     }
     setPdfBusy(true)
     try {
-      await downloadPdf(`/reports/${rep.id}/pdf`, `${rep.report_type}_${rep.period_start}_${rep.period_end}.pdf`)
-      toast('PDF 已生成', 'success')
+      const saved = await downloadPdf(
+        `/reports/${rep.id}/pdf`, `${rep.report_type}_${rep.period_start}_${rep.period_end}.pdf`, saveOnly)
+      toast(saveOnly
+        ? (Capacitor.isNativePlatform() ? `PDF 已保存到手机${saved}` : 'PDF 已下载到设备')
+        : 'PDF 已生成', 'success')
       load()
     } catch (err) {
-      toast(isApiError(err) ? err.message : 'PDF 下载失败，可重试', 'error')
+      toast(isApiError(err) ? err.message : 'PDF 处理失败，可重试', 'error')
     } finally {
       setPdfBusy(false)
     }
@@ -124,9 +128,14 @@ export default function Reports() {
             <Card title={current.title} icon="file-text" extra={
               <div className="flex gap8">
                 <button className="btn btn-outline btn-sm" disabled={pdfBusy}
-                        onClick={() => void doDownload(current)}>
+                        onClick={() => void doDownload(current, true)}>
                   <Icon name="download" size={14} />
-                  {pdfBusy ? '导出中…' : '导出 PDF'}
+                  保存到手机
+                </button>
+                <button className="btn btn-primary btn-sm" disabled={pdfBusy}
+                        onClick={() => void doDownload(current)}>
+                  <Icon name="send" size={14} />
+                  分享 PDF
                 </button>
                 <button className="btn-inline" onClick={() => setCurrent(null)}>
                   <Icon name="x" size={13} />关闭
@@ -230,8 +239,8 @@ export default function Reports() {
                         <Icon name="search" size={13} />查看
                       </button>
                       <button className="btn-inline" disabled={pdfBusy}
-                              onClick={() => void doDownload(r)}>
-                        <Icon name="download" size={13} />PDF
+                              onClick={() => void doDownload(r, true)}>
+                        <Icon name="download" size={13} />保存
                       </button>
                       <button className="btn-inline danger" onClick={() => setDeleting(r)}>
                         <Icon name="trash" size={13} />删除

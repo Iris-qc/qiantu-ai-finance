@@ -101,7 +101,7 @@ async def parse_image(file: UploadFile, user: User = Depends(get_current_user),
         raise biz_error("OCR_FAILED", f"图片识别失败：{type(e).__name__}，建议手动记账", 502)
 
     row = ocr.to_row(text)
-    items = parsing.rows_to_items([row], cats) if row else []
+    items = parsing.rows_to_items([row], cats, ticket_time=True) if row else []
     if items:
         mode = "external"
     else:

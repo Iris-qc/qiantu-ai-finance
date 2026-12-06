@@ -43,6 +43,11 @@ _AMOUNT_RE = re.compile(r"(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)?")
 _TIME_WORDS = {"今天": 0, "昨天": 1, "前天": 2, "大前天": 3}
 _DATE_RE = re.compile(r"(\d{1,2})月(\d{1,2})[日号]")
 _ISO_DATE_RE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
+# 识票专用：完整年月日 + 可选时刻（英文/中文日期都认）
+_TICKET_DATETIME_RE = re.compile(
+    r"(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*日?"
+    r"(?:[\sT]*(\d{1,2})\s*[:：时]\s*(\d{1,2})(?:\s*[:：分]\s*(\d{1,2}))?)?"
+)
 _HOUR_HINTS = {"早上": 8, "上午": 10, "中午": 12, "下午": 15, "晚上": 19, "凌晨": 1}
 
 
@@ -69,6 +74,25 @@ def _parse_amount(text: str) -> int | None:
         except ValueError:
             continue
     return None
+
+
+def _parse_ticket_time(date_str: str) -> datetime:
+    """识票时间：票面必须有完整年月日；有时刻用时刻，无时刻默认 12:00；完全无日期用当前时间。"""
+    text = (date_str or "").strip()
+    m = _TICKET_DATETIME_RE.search(text)
+    if not m:
+        return now()
+    year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    hh, mm, ss = 12, 0, 0
+    if m.group(4) is not None and m.group(5) is not None:
+        h, mi = int(m.group(4)), int(m.group(5))
+        s = int(m.group(6) or 0)
+        if 0 <= h <= 23 and 0 <= mi <= 59 and 0 <= s <= 59:
+            hh, mm, ss = h, mi, s
+    try:
+        return datetime(year, month, day, hh, mm, ss, tzinfo=app_tz())
+    except ValueError:
+        return now()
 
 
 def _at_current_time(d) -> datetime:
@@ -189,9 +213,12 @@ def _resolve_category(cat_name: str, bill_type: str,
     return None
 
 
-def rows_to_items(rows: list[dict], user_categories: list[Category]) -> list[dict]:
+def rows_to_items(rows: list[dict], user_categories: list[Category],
+                  ticket_time: bool = False) -> list[dict]:
     """把结构化行（LLM 解析结果或识票结果）转成草稿条目。
 
+    ticket_time=True 时按票据时间规则：票面有完整年月日则以其为准（无时刻补 12:00），
+    否则用当前时间；自然语言路径仍按当前时分秒补齐。
     分类必须落在用户已有的分类上，匹配不到就归到该类收支的兜底分类，
     由用户确认草稿时再改——不能凭模型编一个系统里不存在的分类。
     """
@@ -215,15 +242,18 @@ def rows_to_items(rows: list[dict], user_categories: list[Category]) -> list[dic
         else:
             cat_name = fallback.get(bill_type) or ("其他收入" if bill_type == "income" else "其他")
         date_str = str(row.get("date") or "").strip()
-        occurred = now()
-        if re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
-            try:
-                occurred = _at_current_time(datetime.strptime(date_str, "%Y-%m-%d").date())
-            except ValueError:
-                pass
-        elif date_str:
-            # 模型给了"昨天""12月1日"这类非 ISO 表达时交给本地解析器，别一律当今天
-            occurred = _parse_occurred(date_str)
+        if ticket_time:
+            occurred = _parse_ticket_time(date_str)
+        else:
+            occurred = now()
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
+                try:
+                    occurred = _at_current_time(datetime.strptime(date_str, "%Y-%m-%d").date())
+                except ValueError:
+                    pass
+            elif date_str:
+                # 模型给了"昨天""12月1日"这类非 ISO 表达时交给本地解析器，别一律当今天
+                occurred = _parse_occurred(date_str)
         note = str(row.get("note") or "")[:200] or None
         merchant = str(row.get("merchant") or "")[:50] or None
         items.append({

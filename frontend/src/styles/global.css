@@ -962,7 +962,10 @@ a:focus:not(:focus-visible) { outline: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px
+           calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--modal-mask);
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
@@ -973,7 +976,10 @@ a:focus:not(:focus-visible) { outline: none; }
   width: 100%;
   max-width: 480px;
   max-height: 88vh;
-  overflow-y: auto;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -992,15 +998,23 @@ a:focus:not(:focus-visible) { outline: none; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex: 0 0 auto;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border);
 }
 .modal-head h3 { font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
-.modal-body { padding: 18px 20px; }
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+}
 .modal-foot {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  flex: 0 0 auto;
   padding: 14px 20px;
   border-top: 1px solid var(--border);
   background: var(--card-2);
@@ -1672,14 +1686,26 @@ a:focus:not(:focus-visible) { outline: none; }
 .drawer-item.active { background: var(--primary-soft); }
 .drawer-item-main {
   flex: 1; min-width: 0;
-  padding: 11px 4px 11px 12px;
+  padding: 9px 4px 9px 12px;
   border: 0; background: transparent;
   color: var(--text); text-align: left;
   font-size: 14px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
 }
+.drawer-item-title {
+  display: block;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.drawer-item-date {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+}
 .drawer-item.active .drawer-item-main { color: var(--primary); font-weight: 600; }
+.drawer-item.active .drawer-item-date { color: var(--primary); opacity: 0.7; }
 .drawer-item-del {
   display: grid; place-items: center;
   width: 38px; border: 0; background: transparent;
@@ -1804,6 +1830,13 @@ a:focus:not(:focus-visible) { outline: none; }
   background: var(--primary);
   color: var(--on-primary);
   border-bottom-right-radius: 4px;
+}
+.chat-msg-time {
+  margin-bottom: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.65;
+  letter-spacing: 0.01em;
 }
 .chat-bot {
   background: var(--card-2);
@@ -2138,16 +2171,15 @@ a:focus:not(:focus-visible) { outline: none; }
   .stat { padding: 15px 16px; }
   .stat-value { font-size: 21px; }
   .content { padding: 16px 16px 28px; }
-  /* 手机端弹层上移：避免「记一笔」表单被底部导航遮挡、需要滚很久才能看到 */
+  /* 手机端弹层居中：内容区滚动，底部留出导航栏空间，避免溢出或被遮挡 */
   .modal-mask {
-    align-items: flex-start;
-    padding: calc(14px + env(safe-area-inset-top)) 12px
-             calc(74px + env(safe-area-inset-bottom));
+    align-items: center;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px
+             calc(80px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior: contain;
   }
   .modal {
-    max-height: 100vh;
-    max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 92px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     border-radius: 16px;
   }
   .modal-foot { border-radius: 0 0 16px 16px; }

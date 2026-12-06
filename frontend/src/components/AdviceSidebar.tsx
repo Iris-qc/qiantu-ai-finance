@@ -39,6 +39,14 @@ function groupOf(ts: number): Group {
 
 const GROUP_ORDER: Group[] = ['今天', '昨天', '7天内', '30天内', '更早']
 
+function dateLabel(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const now = new Date()
+  const sameYear = d.getFullYear() === now.getFullYear()
+  return `${sameYear ? '' : `${d.getFullYear()}-`}${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 export default function AdviceSidebar({
   open, sessions, currentId, userEmail, onClose, onSelect, onCreate, onDelete,
 }: Props) {
@@ -88,7 +96,8 @@ export default function AdviceSidebar({
                 {items.map((s) => (
                   <div key={s.id} className={`drawer-item ${s.id === currentId ? 'active' : ''}`}>
                     <button type="button" className="drawer-item-main" onClick={() => onSelect(s.id)}>
-                      {s.title}
+                      <span className="drawer-item-title">{s.title}</span>
+                      <span className="drawer-item-date">{dateLabel(s.updatedAt)}</span>
                     </button>
                     <button type="button" className="drawer-item-del" title="删除对话"
                             aria-label={`删除对话：${s.title}`}

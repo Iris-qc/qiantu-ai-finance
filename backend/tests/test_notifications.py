@@ -5,7 +5,7 @@ import pytest
 
 from app.services.notify import upsert_notification
 
-from .conftest import auth_header, make_bill
+from .conftest import auth_header, make_bill, register
 
 
 def _list(client, token, **params):
@@ -68,3 +68,36 @@ def test_notification_service_rejects_illegal_fields(db_session):
     with pytest.raises(ValueError):
         upsert_notification(db_session, 1, kind="budget", level="info",
                             dedup_key="x" * 81, title="t", content="c")
+
+
+def test_allowance_reminder_on_payday(client):
+    """发放日当天未记生活费 → 生成提醒；记了当月生活费 → 提醒撤销。"""
+    from unittest.mock import patch
+
+    from app.core import timeutil
+
+    token = register(client, username="allowance_user")["access_token"]
+    h = auth_header(token)
+    today = timeutil.now().date()
+    client.put("/api/profile/init", json={
+        "initial_assets_cents": 100000,
+        "allowance_cents": 200000,
+        "allowance_day": today.day,
+    }, headers=h)
+
+    from app.services.srs9_alerts import allowance as allowance_svc
+    fake_now = __import__("datetime").datetime(
+        today.year, today.month, today.day, 12, 0, tzinfo=timeutil.app_tz())
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        r = client.get("/api/profile", headers=h)
+        assert r.status_code == 200
+        items = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()["items"]
+        assert len(items) == 1
+        assert "生活费" in items[0]["title"]
+
+        cats = client.get("/api/categories", headers=h).json()
+        cat = next(c for c in cats if c["kind"] == "income" and c["name"] == "生活费")
+        make_bill(client, token, bill_type="income", amount_cents=200000,
+                  category_id=cat["id"])
+        rest = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()["items"]
+        assert rest == []

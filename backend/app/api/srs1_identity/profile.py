@@ -11,6 +11,7 @@ from ...models import Bill, Profile, User
 from ...schemas.srs1_identity.profile import CalibrateIn, ProfileEmailIn, ProfileInitIn, ProfileOut, ProfileUpdateIn
 from ...schemas.srs1_identity.auth import RegisterIn
 from ...services.assets import ADJUSTMENT_CATEGORY, asset_breakdown, current_assets
+from ...services.srs9_alerts.allowance import sync_allowance_notification
 from ...services.verification import consume_code
 
 router = APIRouter(prefix="/profile", tags=["profile"])
@@ -45,6 +46,8 @@ def _to_out(db: Session, user_id: int, p: Profile) -> ProfileOut:
 @router.get("", response_model=ProfileOut)
 def get_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = _get_or_create_profile(db, user.id)
+    # 发放日当天顺带同步「该记生活费」提醒（只提示，不改账）
+    sync_allowance_notification(db, user.id, p)
     db.commit()
     return _to_out(db, user.id, p)
 

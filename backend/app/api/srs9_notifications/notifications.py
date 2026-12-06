@@ -15,7 +15,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 @router.get("", response_model=NotificationListOut)
 def list_notifications(
     unread_only: bool = False,
-    kind: str | None = Query(default=None, pattern="^(budget|anomaly|goal)$"),
+    kind: str | None = Query(default=None, pattern="^(budget|anomaly|goal|allowance)$"),
     page: int = 1,
     page_size: int = 20,
     user: User = Depends(get_current_user),

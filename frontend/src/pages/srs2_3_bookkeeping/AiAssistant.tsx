@@ -19,6 +19,14 @@ export interface ChatMsg {
   warnings?: string[]
   disclaimer?: string
   mode?: string
+  at?: number
+}
+
+function msgTime(ts?: number): string {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function toTs(iso: string): number {
@@ -54,6 +62,7 @@ export default function AiAssistant() {
       warnings: m.warnings ?? undefined,
       disclaimer: m.disclaimer ?? undefined,
       mode: m.mode ?? undefined,
+      at: toTs(m.created_at),
     }))
     setSessions((prev) => prev.map((s) => (s.id === id
       ? { ...s, title: d.title, messages: msgs, updatedAt: toTs(d.updated_at) }
@@ -187,7 +196,7 @@ export default function AiAssistant() {
     const targetId = currentId
     setQuestion('')
 
-    const userMsg: ChatMsg = { role: 'user', text: q }
+    const userMsg: ChatMsg = { role: 'user', text: q, at: Date.now() }
     if (targetId != null) {
       setSessions((prev) => prev.map((s) => (s.id === targetId
         ? { ...s, messages: [...s.messages, userMsg], updatedAt: Date.now() }
@@ -199,7 +208,7 @@ export default function AiAssistant() {
       const r: AdviceOut = await aiApi.advice(q, targetId ?? undefined)
       const botMsg: ChatMsg = {
         role: 'bot', text: r.answer, basis: r.basis, warnings: r.warnings,
-        disclaimer: r.disclaimer, mode: r.mode,
+        disclaimer: r.disclaimer, mode: r.mode, at: Date.now(),
       }
       if (targetId != null) {
         setSessions((prev) => prev.map((s) => (s.id === r.session_id
@@ -285,6 +294,7 @@ export default function AiAssistant() {
                         {m.mode === 'demo' ? '本地规则' : '外部服务'}
                       </span>
                     )}
+                    {m.at && <div className="chat-msg-time">{msgTime(m.at)}</div>}
                     <div>{m.text}</div>
                     {m.basis && m.basis.length > 0 && (
                       <div className="chat-basis small mt8">

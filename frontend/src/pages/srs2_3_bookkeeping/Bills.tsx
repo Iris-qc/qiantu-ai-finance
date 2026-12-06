@@ -5,6 +5,7 @@ import { billApi, categoryApi } from '../../api/endpoints'
 import type { BillListOut, BillOut, BillType, CategoryOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
+import { useProfile } from '../../auth/ProfileContext'
 import { Icon, billIcon } from '../../components/Icon'
 import AiBookkeeping from './AiBookkeeping'
 import {
@@ -32,6 +33,7 @@ function lastDayOfMonth(month: string): string {
 export default function Bills() {
   const [params, setParams] = useSearchParams()
   const { toast } = useToast()
+  const { profile } = useProfile()
 
   const [categories, setCategories] = useState<CategoryOut[]>([])
   const [data, setData] = useState<BillListOut | null>(null)
@@ -76,8 +78,11 @@ export default function Bills() {
   useEffect(() => { loadCategories() }, [loadCategories])
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    // 首页/快捷入口 ?new=1 直接打开记账弹窗
-    if (params.get('new')) {
+    // 首页/快捷入口 ?new=1 直接打开记账弹窗；提醒入口 ?allowance=1 预填生活费
+    if (params.get('allowance')) {
+      openAllowance()
+      setParams({}, { replace: true })
+    } else if (params.get('new')) {
       openCreate()
       setParams({}, { replace: true })
     }
@@ -106,6 +111,24 @@ export default function Bills() {
     setForm(EMPTY_FORM)
     setFormErr('')
     setFormOpen(true)
+  }
+
+  function openAllowance() {
+    // 一键预填生活费收入草稿：金额取设置里的每月生活费，分类取「生活费」收入分类
+    const cat = incCats.find((c) => c.name === '生活费')
+    const amount = profile && profile.allowance_cents > 0
+      ? centsToYuan(profile.allowance_cents) : ''
+    setEditing(null)
+    setForm({
+      bill_type: 'income',
+      amount,
+      category_id: cat ? String(cat.id) : '',
+      occurred_at: isoToLocalInput(new Date().toISOString()),
+      note: '生活费',
+    })
+    setFormErr('')
+    setFormOpen(true)
+    if (!cat) toast('未找到「生活费」收入分类，请在弹窗里手动选择', 'info')
   }
 
   function openEdit(b: BillOut) {
@@ -195,6 +218,10 @@ export default function Bills() {
           <button className="btn btn-primary" onClick={openCreate}>
             <Icon name="plus" size={16} />
             记一笔
+          </button>
+          <button className="btn btn-outline" onClick={openAllowance}>
+            <Icon name="wallet" size={16} />
+            生活费到账
           </button>
           {(['', 'expense', 'income', 'adjustment'] as const).map((t) => (
             <button key={t} className={`chip ${typeFilter === t ? 'active' : ''}`}

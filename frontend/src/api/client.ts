@@ -107,8 +107,12 @@ export const api = {
   },
 }
 
-/** 下载 PDF 为文件（携带 token）。原生 App 内写入缓存目录并调起系统分享面板。 */
-export async function downloadPdf(path: string, filename: string): Promise<void> {
+/**
+ * 下载 PDF（携带 token）。
+ * saveOnly=true：原生端直接写入手机「文档」目录，不弹分享面板；网页端等同普通下载。
+ * saveOnly=false：原生端写缓存并调起系统分享面板，方便转发。
+ */
+export async function downloadPdf(path: string, filename: string, saveOnly = false): Promise<string> {
   const token = getToken()
   const res = await fetch(`${API_BASE}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -116,9 +120,18 @@ export async function downloadPdf(path: string, filename: string): Promise<void>
   if (!res.ok) throw await parseError(res)
   const blob = await res.blob()
 
-  // Android WebView 不实现 a.download，走原生文件系统 + 分享面板
+  // Android WebView 不实现 a.download，走原生文件系统
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(blob)
+    if (saveOnly) {
+      await Filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: Directory.Documents,
+        recursive: true,
+      })
+      return `文档/${filename}`
+    }
     const saved = await Filesystem.writeFile({
       path: filename,
       data: base64,
@@ -131,7 +144,7 @@ export async function downloadPdf(path: string, filename: string): Promise<void>
       url: saved.uri,
       dialogTitle: '保存或分享 PDF',
     })
-    return
+    return ''
   }
 
   const url = URL.createObjectURL(blob)
@@ -142,6 +155,7 @@ export async function downloadPdf(path: string, filename: string): Promise<void>
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+  return filename
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

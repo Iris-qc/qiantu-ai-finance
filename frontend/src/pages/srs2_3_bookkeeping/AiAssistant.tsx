@@ -134,10 +134,8 @@ export default function AiAssistant() {
         if (cancelled) return
         const mapped = list.map(toSession)
         setSessions(mapped)
-        if (mapped.length > 0) {
-          setCurrentId(mapped[0].id)
-          await loadDetail(mapped[0].id)
-        }
+        // 每次进入都是干净的新会话界面；历史记录保留在侧栏，用户需要时自己点开
+        setCurrentId(null)
       } catch (err) {
         if (!cancelled) {
           toast(isApiError(err) ? err.message : '历史记录加载失败', 'error')

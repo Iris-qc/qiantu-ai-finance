@@ -81,14 +81,24 @@ export default function Analytics() {
     // 峰值标签避开画布左右边缘：首日向右、末日向左、其余向上
     const maxIndex = (values: number[]) =>
       values.reduce((best, v, i) => (v > values[best] ? i : best), 0)
-    const peakLabel = (index: number) => ({
-      position: points.length === 1 || index === 0 ? 'right' as const
-        : index === points.length - 1 ? 'left' as const : 'top' as const,
-      offset: (points.length === 1 || index === 0 ? [4, 0]
-        : index === points.length - 1 ? [-4, 0] : [0, -4]) as [number, number],
-    })
     const incomePeak = maxIndex(incomeData)
     const expensePeak = maxIndex(expenseData)
+    // 两个峰值落在同一天（或相邻）时标签会重叠，强制收入在上、支出在下分开显示
+    const peaksClose = Math.abs(incomePeak - expensePeak) <= 1
+    const peakLabel = (index: number, up: boolean) => {
+      if (peaksClose) {
+        return up
+          ? { position: 'top' as const, offset: [0, -6] as [number, number] }
+          : { position: 'bottom' as const, offset: [0, 6] as [number, number] }
+      }
+      if (points.length === 1 || index === 0) {
+        return { position: 'right' as const, offset: [4, 0] as [number, number] }
+      }
+      if (index === points.length - 1) {
+        return { position: 'left' as const, offset: [-4, 0] as [number, number] }
+      }
+      return { position: 'top' as const, offset: [0, -4] as [number, number] }
+    }
     return {
       backgroundColor: 'transparent',
       animationDuration: 450,
@@ -132,7 +142,7 @@ export default function Analytics() {
             data: [{
               name: '最高', type: 'max',
               label: {
-                ...peakLabel(incomePeak),
+                ...peakLabel(incomePeak, true),
                 color: c.ink, fontSize: 11,
                 formatter: (p: any) => `¥${Number(p.value ?? 0).toFixed(0)}`,
               },
@@ -149,7 +159,7 @@ export default function Analytics() {
             data: [{
               name: '最高', type: 'max',
               label: {
-                ...peakLabel(expensePeak),
+                ...peakLabel(expensePeak, false),
                 color: c.ink, fontSize: 11,
                 formatter: (p: any) => `¥${Number(p.value ?? 0).toFixed(0)}`,
               },
@@ -234,7 +244,7 @@ export default function Analytics() {
         { type: 'text', left: '30%', top: '44%',
           style: { text: '总支出', fill: c.muted, fontSize: 11 } },
         { type: 'text', left: '28%', top: '52%',
-          style: { text: `¥${fmtYuanShort(total)}`, fill: c.ink, fontSize: 17, fontWeight: 'bold' } },
+          style: { text: `¥${fmtYuanShort(total / 100)}`, fill: c.ink, fontSize: 17, fontWeight: 'bold' } },
       ],
       series: [{
         type: 'pie',

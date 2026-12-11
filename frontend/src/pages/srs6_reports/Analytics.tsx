@@ -111,10 +111,10 @@ export default function Analytics() {
         trigger: 'axis',
         confine: true,
         axisPointer: { type: 'cross', lineStyle: { color: c.baseline }, crossStyle: { color: c.baseline } },
-        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        backgroundColor: c.tooltipBg,
         borderWidth: 0,
         padding: [9, 12],
-        textStyle: { color: '#fff', fontSize: 12 },
+        textStyle: { color: c.tooltipText, fontSize: 12 },
         extraCssText: 'border-radius:10px;box-shadow:0 12px 28px -12px rgba(0,0,0,.5);',
         valueFormatter: (v: unknown) => `¥${Number(v ?? 0).toFixed(2)}`,
       },
@@ -182,10 +182,10 @@ export default function Analytics() {
       tooltip: {
         trigger: 'item',
         confine: true,
-        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        backgroundColor: c.tooltipBg,
         borderWidth: 0,
         padding: [9, 12],
-        textStyle: { color: '#fff', fontSize: 12 },
+        textStyle: { color: c.tooltipText, fontSize: 12 },
         extraCssText: 'border-radius:10px;box-shadow:0 12px 28px -12px rgba(0,0,0,.5);',
         formatter: (p: any) =>
           `${p.name}：¥${Number(p.value).toFixed(2)}（${sorted[p.dataIndex]?.percent ?? 0}%）`,
@@ -225,9 +225,9 @@ export default function Analytics() {
       animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'item', confine: true,
-        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        backgroundColor: c.tooltipBg,
         borderWidth: 0, padding: [9, 12],
-        textStyle: { color: '#fff', fontSize: 12 },
+        textStyle: { color: c.tooltipText, fontSize: 12 },
         extraCssText: 'border-radius:10px;box-shadow:0 12px 28px -12px rgba(0,0,0,.5);',
         formatter: (p: any) =>
           `${p.name}：¥${Number(p.value).toFixed(2)}（${p.percent}%）`,

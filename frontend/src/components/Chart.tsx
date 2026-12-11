@@ -13,6 +13,8 @@ export interface VizInk {
   income: string
   expense: string
   bar: string
+  tooltipBg: string
+  tooltipText: string
 }
 
 export function vizColors(): VizInk {
@@ -30,6 +32,8 @@ export function vizColors(): VizInk {
     income: pick('--viz-income', '#2a78d6'),
     expense: pick('--viz-expense', '#e34948'),
     bar: pick('--viz-bar', '#2a78d6'),
+    tooltipBg: pick('--viz-tooltip-bg', 'rgba(15, 23, 42, 0.94)'),
+    tooltipText: pick('--viz-tooltip-text', '#ffffff'),
   }
 }
 

@@ -14,7 +14,6 @@ import { sanitizeYuanInput, yuanToCents } from '../../utils/money'
 import { applyPalette, applyTheme, getStoredPalette, getStoredTheme, THEME_PALETTES } from '../../utils/theme'
 import type { ThemeMode, ThemePalette } from '../../utils/theme'
 import { fileToDataUrl, normalizeAvatar, pickNativeAvatar } from '../../utils/avatar'
-import type { AvatarSource } from '../../utils/avatar'
 import { getCurrentVersion, isNativeApp } from '../../utils/appUpdate'
 
 type SettingsSection = 'root' | 'account' | 'appearance' | 'allowance' | 'calibration' | 'categories' | 'about'
@@ -127,28 +126,15 @@ export default function Settings() {
     }
   }
 
-  async function pickAvatar(source: AvatarSource) {
+  async function pickAvatar() {
     setAvatarBusy(true)
     try {
-      const dataUrl = await pickNativeAvatar(source)
+      const dataUrl = await pickNativeAvatar('gallery')
       if (dataUrl) await saveAvatar(dataUrl)
     } catch (err) {
       const msg = err instanceof Error ? err.message : ''
       if (/cancel|user denied|no image/i.test(msg)) return
-      toast(isApiError(err) ? err.message : '无法打开相机或相册', 'error')
-    } finally {
-      setAvatarBusy(false)
-    }
-  }
-
-  async function removeAvatar() {
-    setAvatarBusy(true)
-    try {
-      await profileApi.updateAvatar(null)
-      await refreshMe()
-      toast('已移除头像', 'success')
-    } catch (err) {
-      toast(isApiError(err) ? err.message : '移除失败', 'error')
+      toast(isApiError(err) ? err.message : '无法打开相册', 'error')
     } finally {
       setAvatarBusy(false)
     }
@@ -365,37 +351,26 @@ export default function Settings() {
               {subhead('账户信息')}
               <Card title="账户信息" icon="user">
                 <div className="settings-avatar-block">
-                  <span className="avatar avatar-xl">{avatar}</span>
-                  <div className="settings-avatar-actions">
-                    <input
-                      ref={avatarInput}
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={(e) => void onAvatarPicked(e)}
-                    />
-                    {isNativeApp() ? (
-                      <div className="flex gap8 flex-wrap">
-                        <button className="btn btn-outline" disabled={avatarBusy} onClick={() => void pickAvatar('gallery')}>
-                          <Icon name="image" size={15} />从相册选择
-                        </button>
-                        <button className="btn btn-outline" disabled={avatarBusy} onClick={() => void pickAvatar('camera')}>
-                          <Icon name="camera" size={15} />拍照
-                        </button>
-                      </div>
-                    ) : (
-                      <button className="btn btn-outline" disabled={avatarBusy}
-                              onClick={() => avatarInput.current?.click()}>
-                        <Icon name="image" size={15} />{avatarBusy ? '处理中…' : '选择头像'}
-                      </button>
-                    )}
-                    {user?.avatar_url && (
-                      <button className="btn btn-sm btn-outline mt8" disabled={avatarBusy} onClick={() => void removeAvatar()}>
-                        移除头像
-                      </button>
-                    )}
-                    <p className="small muted mt8">头像会裁剪压缩后保存到账号，换设备登录仍会显示。</p>
-                  </div>
+                  <input
+                    ref={avatarInput}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => void onAvatarPicked(e)}
+                  />
+                  <button
+                    type="button"
+                    className="avatar avatar-xl avatar-pick"
+                    disabled={avatarBusy}
+                    title="点击从相册更换头像"
+                    aria-label="点击从相册更换头像"
+                    onClick={() => {
+                      if (isNativeApp()) void pickAvatar()
+                      else avatarInput.current?.click()
+                    }}
+                  >
+                    {avatar}
+                  </button>
                 </div>
                 <div className="grid grid-2">
                   <Field label="用户 ID">

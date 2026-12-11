@@ -2304,6 +2304,7 @@ a:focus:not(:focus-visible) { outline: none; }
 }
 
 /* 把当前配色映射到全局语义变量；放在明暗规则之后，确保配色始终生效 */
+:root[data-palette],
 :root {
   --primary: var(--p-primary);
   --primary-hover: var(--p-primary-hover);

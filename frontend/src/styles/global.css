@@ -854,6 +854,27 @@ a:focus:not(:focus-visible) { outline: none; }
   color: var(--text-3);
   margin-top: 6px;
 }
+/* 字段级即时校验：红=不通过，绿=已通过 */
+.field-hint.err { color: var(--expense); }
+.field-hint.ok { color: var(--income); }
+.pw-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pw-rule { display: inline-flex; align-items: center; gap: 5px; transition: color 0.15s var(--ease); }
+.pw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: background 0.15s var(--ease);
+}
+.pw-rule.ok { color: var(--income); }
+.pw-rule.ok .pw-dot { background: var(--income); }
 
 .input, .select, .textarea {
   width: 100%;

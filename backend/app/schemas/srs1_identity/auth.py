@@ -31,6 +31,12 @@ class RegisterIn(BaseModel):
         return v
 
 
+class AvailabilityOut(BaseModel):
+    """注册前的即时查重结果：None 表示本次没有查这一项。"""
+    username_available: bool | None = None
+    email_available: bool | None = None
+
+
 class LoginIn(BaseModel):
     username: str
     password: str

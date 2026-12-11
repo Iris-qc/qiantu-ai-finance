@@ -1,8 +1,10 @@
 """认证：注册 / 登录（密码与邮箱验证码，均含连续失败锁定）/ 当前用户 / 验证码找回密码。"""
 import logging
+import time
+from collections import defaultdict
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from ...core.errors import biz_error
 from ...core.security import create_access_token, hash_password, verify_password
 from ...models import User
 from ...schemas.srs1_identity.auth import (
-    EmailCodeLoginIn, EmailCodeRequestIn, LoginIn, RegisterIn,
+    AvailabilityOut, EmailCodeLoginIn, EmailCodeRequestIn, LoginIn, RegisterIn,
     ResetConfirmIn, ResetRequestIn, TokenOut,
 )
 from ...schemas.srs1_identity.common import UserOut
@@ -50,6 +52,41 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return TokenOut(access_token=create_access_token(user.id), user=UserOut.model_validate(user))
+
+
+@router.get("/availability", response_model=AvailabilityOut)
+def availability(request: Request, username: str | None = None, email: str | None = None,
+                 db: Session = Depends(get_db)):
+    """注册页即时查重：只判断用户名/邮箱是否已被占用，不创建账号、不消耗验证码。"""
+    _throttle(request)
+    out = AvailabilityOut()
+    name = (username or "").strip()
+    if name:
+        out.username_available = db.execute(
+            select(User.id).where(User.username == name)
+        ).first() is None
+    mail = (email or "").strip().lower()
+    if mail:
+        out.email_available = db.execute(
+            select(User.id).where(User.email == mail)
+        ).first() is None
+    return out
+
+
+# 查重接口的轻量限流：同一 IP 每分钟最多 40 次，避免被拿来批量枚举用户名。
+_AVAIL_HITS: dict[str, list[float]] = defaultdict(list)
+_AVAIL_LIMIT = 40
+_AVAIL_WINDOW = 60.0
+
+
+def _throttle(request: Request) -> None:
+    ip = (request.client.host if request.client else "") or "unknown"
+    now = time.monotonic()
+    hits = _AVAIL_HITS[ip]
+    hits[:] = [t for t in hits if now - t < _AVAIL_WINDOW]
+    if len(hits) >= _AVAIL_LIMIT:
+        raise biz_error("TOO_MANY_REQUESTS", "查询太频繁了，请稍后再试", 429)
+    hits.append(now)
 
 
 @router.post("/login", response_model=TokenOut)

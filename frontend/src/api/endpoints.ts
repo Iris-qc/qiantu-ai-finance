@@ -12,6 +12,9 @@ import type {
 export const authApi = {
   register: (body: { username: string; password: string; email: string; code: string }) =>
     api.post<TokenOut>('/auth/register', body),
+  checkAvailability: (query: { username?: string; email?: string }) =>
+    api.get<{ username_available: boolean | null; email_available: boolean | null }>(
+      '/auth/availability', query),
   login: (body: { username: string; password: string }) =>
     api.post<TokenOut>('/auth/login', body),
   sendCode: (email: string, purpose: 'register' | 'login' | 'bind') =>

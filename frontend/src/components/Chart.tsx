@@ -13,6 +13,7 @@ export interface VizInk {
   income: string
   expense: string
   bar: string
+  pie: string[]
   tooltipBg: string
   tooltipText: string
 }
@@ -32,6 +33,7 @@ export function vizColors(): VizInk {
     income: pick('--viz-income', '#2a78d6'),
     expense: pick('--viz-expense', '#e34948'),
     bar: pick('--viz-bar', '#2a78d6'),
+    pie: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => pick(`--viz-pie-${n}`, '#cccccc')),
     tooltipBg: pick('--viz-tooltip-bg', 'rgba(15, 23, 42, 0.94)'),
     tooltipText: pick('--viz-tooltip-text', '#ffffff'),
   }
@@ -39,7 +41,7 @@ export function vizColors(): VizInk {
 
 export default function Chart({ build, height = 300 }: {
   /** 用当前墨色构建 option；主题切换时会重新调用并整体重绘 */
-  build: (c: VizInk) => echarts.EChartsOption
+  build: (c: VizInk, width?: number, height?: number) => echarts.EChartsOption
   height?: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -47,18 +49,22 @@ export default function Chart({ build, height = 300 }: {
   const buildRef = useRef(build)
   buildRef.current = build
 
+  const rebuild = () => {
+    const chart = chartRef.current
+    if (!chart) return
+    chart.setOption(buildRef.current(vizColors(), chart.getWidth(), chart.getHeight()), true)
+  }
+
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const chart = echarts.init(el)
     chartRef.current = chart
-    chart.setOption(buildRef.current(vizColors()), true)
+    chart.setOption(buildRef.current(vizColors(), chart.getWidth(), chart.getHeight()), true)
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onThemeChange = () => {
-      chartRef.current?.setOption(buildRef.current(vizColors()), true)
-    }
-    const onResize = () => chart.resize()
+    const onThemeChange = rebuild
+    const onResize = () => { chart.resize(); rebuild() }
     window.addEventListener('resize', onResize)
     window.addEventListener(THEME_EVENT, onThemeChange)
     mq.addEventListener('change', onThemeChange)
@@ -72,7 +78,7 @@ export default function Chart({ build, height = 300 }: {
   }, [])
 
   useEffect(() => {
-    chartRef.current?.setOption(buildRef.current(vizColors()), true)
+    rebuild()
   }, [build])
 
   return <div ref={ref} style={{ width: '100%', height }} />

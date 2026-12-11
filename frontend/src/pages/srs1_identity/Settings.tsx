@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
@@ -35,6 +36,8 @@ export default function Settings() {
   const [allowanceBusy, setAllowanceBusy] = useState(false)
 
   const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false)
+  const [avatarViewOpen, setAvatarViewOpen] = useState(false)
 
   // 邮箱更换：必须凭发往新邮箱的验证码
   const [emailModal, setEmailModal] = useState(false)
@@ -138,6 +141,13 @@ export default function Settings() {
     } finally {
       setAvatarBusy(false)
     }
+  }
+
+  // 头像操作面板：「查看头像」放大预览；「从相册选择」进入选图；「取消」关闭面板不做任何事。
+  function chooseAvatarFromGallery() {
+    setAvatarMenuOpen(false)
+    if (isNativeApp()) void pickAvatar()
+    else avatarInput.current?.click()
   }
 
   async function saveAllowance() {
@@ -275,13 +285,13 @@ export default function Settings() {
     ? <img src={user.avatar_url} alt="头像" />
     : initial
 
-  const rows: { id: SettingsSection; label: string; sub: string; icon: IconName }[] = [
-    { id: 'account', label: '账户信息', sub: '头像、用户名与邮箱', icon: 'user' },
-    { id: 'appearance', label: '外观', sub: '明暗模式与界面配色', icon: 'sun' },
-    { id: 'allowance', label: '生活费设置', sub: '每月金额与发放日', icon: 'wallet' },
-    { id: 'calibration', label: '资产校准', sub: '校正系统资产计算值', icon: 'scale' },
-    { id: 'categories', label: '分类管理', sub: '新增、修改与删除分类', icon: 'receipt' },
-    { id: 'about', label: '关于与更新', sub: isNativeApp() ? `App ${appVersion || '—'}` : '网页版', icon: 'info' },
+  const rows: { id: SettingsSection; label: string; icon: IconName }[] = [
+    { id: 'account', label: '账户信息', icon: 'user' },
+    { id: 'appearance', label: '外观', icon: 'sun' },
+    { id: 'allowance', label: '生活费设置', icon: 'wallet' },
+    { id: 'calibration', label: '资产校准', icon: 'scale' },
+    { id: 'categories', label: '分类管理', icon: 'receipt' },
+    { id: 'about', label: '关于与更新', icon: 'info' },
   ]
 
   function subhead(title: string) {
@@ -297,21 +307,20 @@ export default function Settings() {
     <div className="settings-page">
       {section === 'root' ? (
         <>
-          <button className="settings-profile" onClick={() => setSection('account')}>
+          <div className="settings-profile">
             <span className="avatar avatar-lg">{avatar}</span>
             <span className="settings-profile-text">
               <strong>{user?.username || '未登录'}</strong>
               <small>{user?.email || '未绑定邮箱'}</small>
             </span>
-            <Icon name="chevron-right" size={18} />
-          </button>
+          </div>
 
           <Card className="settings-group" title="账户" icon="user">
             <div className="settings-rows">
               {rows.slice(0, 1).map((r) => (
                 <button className="settings-row" key={r.id} onClick={() => setSection(r.id)}>
                   <span className="settings-row-icon"><Icon name={r.icon} size={18} /></span>
-                  <span className="settings-row-main"><strong>{r.label}</strong><small>{r.sub}</small></span>
+                  <span className="settings-row-main"><strong>{r.label}</strong></span>
                   <Icon name="chevron-right" size={17} />
                 </button>
               ))}
@@ -323,7 +332,7 @@ export default function Settings() {
               {rows.slice(1, 5).map((r) => (
                 <button className="settings-row" key={r.id} onClick={() => setSection(r.id)}>
                   <span className="settings-row-icon"><Icon name={r.icon} size={18} /></span>
-                  <span className="settings-row-main"><strong>{r.label}</strong><small>{r.sub}</small></span>
+                  <span className="settings-row-main"><strong>{r.label}</strong></span>
                   <Icon name="chevron-right" size={17} />
                 </button>
               ))}
@@ -334,7 +343,7 @@ export default function Settings() {
             <div className="settings-rows">
               <button className="settings-row" onClick={() => setSection('about')}>
                 <span className="settings-row-icon"><Icon name="info" size={18} /></span>
-                <span className="settings-row-main"><strong>关于与更新</strong><small>{isNativeApp() ? `App ${appVersion || '—'}` : '网页版'}</small></span>
+                <span className="settings-row-main"><strong>关于与更新</strong></span>
                 <Icon name="chevron-right" size={17} />
               </button>
               <button className="settings-row danger" onClick={() => { logout(); navigate('/login') }}>
@@ -361,13 +370,9 @@ export default function Settings() {
                   <button
                     type="button"
                     className="avatar avatar-xl avatar-pick"
-                    disabled={avatarBusy}
-                    title="点击从相册更换头像"
-                    aria-label="点击从相册更换头像"
-                    onClick={() => {
-                      if (isNativeApp()) void pickAvatar()
-                      else avatarInput.current?.click()
-                    }}
+                    title="查看或更换头像"
+                    aria-label="查看或更换头像"
+                    onClick={() => setAvatarMenuOpen(true)}
                   >
                     {avatar}
                   </button>
@@ -558,6 +563,44 @@ export default function Settings() {
             </>
           )}
         </>
+      )}
+
+      {/* 头像操作面板：查看头像 / 从相册选择 / 取消 */}
+      {avatarMenuOpen && createPortal(
+        <div className="action-sheet-mask" onClick={() => setAvatarMenuOpen(false)}>
+          <div className="action-sheet" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="action-sheet-item" onClick={() => {
+              setAvatarMenuOpen(false)
+              setAvatarViewOpen(true)
+            }}>查看头像</button>
+            <button type="button" className="action-sheet-item" onClick={chooseAvatarFromGallery}>
+              从相册选择
+            </button>
+            <button type="button" className="action-sheet-item action-sheet-cancel"
+                    onClick={() => setAvatarMenuOpen(false)}>取消</button>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* 查看头像：大图预览 */}
+      {avatarViewOpen && createPortal(
+        <div className="avatar-view-mask" onClick={() => setAvatarViewOpen(false)}>
+          <div className="avatar-view-inner" onClick={(e) => e.stopPropagation()}>
+            <div className="avatar-view-top">
+              <button type="button" className="icon-btn" onClick={() => setAvatarViewOpen(false)} aria-label="返回">
+                <Icon name="arrow-left" size={20} />
+              </button>
+              <strong>查看头像</strong>
+              <span style={{ width: 32 }} />
+            </div>
+            <div className="avatar-view-stage">
+              <span className="avatar avatar-view-img">{avatar}</span>
+              <span className="avatar-view-tag">当前头像</span>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {/* 邮箱更换弹窗 */}

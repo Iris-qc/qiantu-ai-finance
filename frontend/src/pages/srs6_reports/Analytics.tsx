@@ -215,10 +215,13 @@ export default function Analytics() {
     }
   }
 
-  function pieOption(c: VizInk): EChartsOption {
+  function pieOption(c: VizInk, width = 900, height = 340): EChartsOption {
     const items = [...(cats?.items ?? [])].sort((a, b) => b.amount_cents - a.amount_cents)
-    const palette = [c.income, c.expense, c.bar, c.ink2, c.muted, c.baseline]
+    const palette = c.pie
     const total = cats?.total_cents ?? 0
+    // 饼图圆心固定在 (36%, 50%)，中心文字用同坐标精确居中
+    const cx = width * 0.36
+    const cy = height * 0.5
     return {
       backgroundColor: 'transparent',
       animationDuration: 450,
@@ -241,10 +244,10 @@ export default function Analytics() {
         },
       },
       graphic: [
-        { type: 'text', left: '30%', top: '44%',
-          style: { text: '总支出', fill: c.muted, fontSize: 11 } },
-        { type: 'text', left: '28%', top: '52%',
-          style: { text: `¥${fmtYuanShort(total / 100)}`, fill: c.ink, fontSize: 17, fontWeight: 'bold' } },
+        { type: 'text', silent: true,
+          style: { text: '总支出', fill: c.muted, fontSize: 11, x: cx, y: cy - 15, textAlign: 'center', textVerticalAlign: 'middle' } as any },
+        { type: 'text', silent: true,
+          style: { text: `¥${fmtYuanShort(total / 100)}`, fill: c.ink, fontSize: 17, fontWeight: 'bold', x: cx, y: cy + 9, textAlign: 'center', textVerticalAlign: 'middle' } as any },
       ],
       series: [{
         type: 'pie',

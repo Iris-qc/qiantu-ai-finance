@@ -64,7 +64,7 @@ export default function Dashboard() {
       <section className="hero">
         <div className="hero-top">
           <div>
-            <div className="hero-label">当前总资产（自动重算）</div>
+            <div className="hero-label">当前总资产</div>
             <div className="hero-value">¥{centsToYuan(p.current_assets_cents)}</div>
           </div>
           <span className="hero-pill">
@@ -83,7 +83,7 @@ export default function Dashboard() {
           <div className="hero-item">
             <span className="hero-item-icon"><Icon name="calendar" size={17} /></span>
             <div>
-              <div className="l">发放日（每月 {p.allowance_day} 日）</div>
+              <div className="l">发放日</div>
               <div className="v">{p.next_allowance_date}</div>
             </div>
           </div>

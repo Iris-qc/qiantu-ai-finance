@@ -5,6 +5,7 @@ export interface UserOut {
   username: string
   email: string | null
   avatar_url: string | null
+  avatar_history?: string[] | null
   created_at: string
 }
 

@@ -107,8 +107,16 @@ def calibrate(body: CalibrateIn, user: User = Depends(get_current_user),
 @router.put("/avatar", response_model=UserOut)
 def update_avatar(body: AvatarIn, user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
-    """更新或移除用户头像（头像随账号保存，前端已压缩为 256×256 JPEG）。"""
-    user.avatar_url = body.avatar_url
+    """更新或移除用户头像，并把旧头像收进「历史头像」（最近 6 张，可随时换回）。"""
+    new_url = body.avatar_url
+    old_url = user.avatar_url
+    history = [h for h in (user.avatar_history or []) if isinstance(h, str)]
+    if old_url and old_url != new_url:
+        # 旧头像置顶；换回某张历史头像时把它从历史里移出，避免重复
+        history = [old_url] + [h for h in history if h != old_url]
+    history = [h for h in history if h != new_url][:6]
+    user.avatar_history = history
+    user.avatar_url = new_url
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)

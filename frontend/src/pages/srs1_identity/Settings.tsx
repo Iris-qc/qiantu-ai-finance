@@ -14,7 +14,8 @@ import { Card, ConfirmDialog, ErrorBox, Field, Loading, Modal, Money } from '../
 import { sanitizeYuanInput, yuanToCents } from '../../utils/money'
 import { applyPalette, applyTheme, getStoredPalette, getStoredTheme, THEME_PALETTES } from '../../utils/theme'
 import type { ThemeMode, ThemePalette } from '../../utils/theme'
-import { fileToDataUrl, normalizeAvatar, pickNativeAvatar } from '../../utils/avatar'
+import { fileToDataUrl, pickGalleryImage } from '../../utils/avatar'
+import AvatarCrop from '../../components/AvatarCrop'
 import { getCurrentVersion, isNativeApp } from '../../utils/appUpdate'
 
 type SettingsSection = 'root' | 'account' | 'appearance' | 'allowance' | 'calibration' | 'categories' | 'about'
@@ -38,6 +39,8 @@ export default function Settings() {
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false)
   const [avatarViewOpen, setAvatarViewOpen] = useState(false)
+  /** 待裁剪的原图；非 null 时显示应用内裁剪界面 */
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
 
   // 邮箱更换：必须凭发往新邮箱的验证码
   const [emailModal, setEmailModal] = useState(false)
@@ -107,8 +110,7 @@ export default function Settings() {
     if (!dataUrl) return
     setAvatarBusy(true)
     try {
-      const compressed = await normalizeAvatar(dataUrl)
-      await profileApi.updateAvatar(compressed)
+      await profileApi.updateAvatar(dataUrl)
       await refreshMe()
       toast('头像已保存', 'success')
     } catch (err) {
@@ -118,36 +120,51 @@ export default function Settings() {
     }
   }
 
+  // 选图后先进入应用内裁剪（不再触发系统「打开方式」选择器）
+  function startCrop(dataUrl: string) {
+    setCropSrc(dataUrl)
+  }
+
   async function onAvatarPicked(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
     try {
-      await saveAvatar(await fileToDataUrl(file))
+      startCrop(await fileToDataUrl(file))
     } catch {
       toast('图片读取失败', 'error')
     }
   }
 
-  async function pickAvatar() {
-    setAvatarBusy(true)
-    try {
-      const dataUrl = await pickNativeAvatar('gallery')
-      if (dataUrl) await saveAvatar(dataUrl)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (/cancel|user denied|no image/i.test(msg)) return
-      toast(isApiError(err) ? err.message : '无法打开相册', 'error')
-    } finally {
-      setAvatarBusy(false)
+  // 相册选择：原生端用系统相册，网页端用文件选择，之后统一进裁剪界面
+  function chooseAvatarFromGallery() {
+    setAvatarMenuOpen(false)
+    if (isNativeApp()) {
+      pickGalleryImage()
+        .then((dataUrl) => { if (dataUrl) startCrop(dataUrl) })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : ''
+          if (/cancel|user denied|no image/i.test(msg)) return
+          toast('无法打开相册', 'error')
+        })
+    } else {
+      avatarInput.current?.click()
     }
   }
 
-  // 头像操作面板：「查看头像」放大预览；「从相册选择」进入选图；「取消」关闭面板不做任何事。
-  function chooseAvatarFromGallery() {
-    setAvatarMenuOpen(false)
-    if (isNativeApp()) void pickAvatar()
-    else avatarInput.current?.click()
+  // 历史头像：直接换回以前用过的头像
+  async function useHistoryAvatar(url: string) {
+    if (url === user?.avatar_url) { toast('这就是当前头像', 'error'); return }
+    setAvatarBusy(true)
+    try {
+      await profileApi.updateAvatar(url)
+      await refreshMe()
+      toast('已换上这张头像', 'success')
+    } catch (err) {
+      toast(isApiError(err) ? err.message : '切换失败', 'error')
+    } finally {
+      setAvatarBusy(false)
+    }
   }
 
   async function saveAllowance() {
@@ -284,6 +301,7 @@ export default function Settings() {
   const avatar = user?.avatar_url
     ? <img src={user.avatar_url} alt="头像" />
     : initial
+  const avatarHistory = (user?.avatar_history ?? []).filter(Boolean)
 
   const rows: { id: SettingsSection; label: string; icon: IconName }[] = [
     { id: 'account', label: '账户信息', icon: 'user' },
@@ -305,6 +323,13 @@ export default function Settings() {
 
   return (
     <div className="settings-page">
+      <input
+        ref={avatarInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => void onAvatarPicked(e)}
+      />
       {section === 'root' ? (
         <>
           <div className="settings-profile">
@@ -360,18 +385,12 @@ export default function Settings() {
               {subhead('账户信息')}
               <Card title="账户信息" icon="user">
                 <div className="settings-avatar-block">
-                  <input
-                    ref={avatarInput}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => void onAvatarPicked(e)}
-                  />
                   <button
                     type="button"
                     className="avatar avatar-xl avatar-pick"
                     title="查看或更换头像"
                     aria-label="查看或更换头像"
+                    disabled={avatarBusy}
                     onClick={() => setAvatarMenuOpen(true)}
                   >
                     {avatar}
@@ -381,10 +400,10 @@ export default function Settings() {
                   <Field label="用户 ID">
                     <input className="input" value={user?.id ?? ''} disabled />
                   </Field>
-                  <Field label="用户名（注册后不可修改）">
+                  <Field label="用户名">
                     <input className="input" value={user?.username ?? ''} disabled />
                   </Field>
-                  <Field label="邮箱（用于找回密码与验证码登录）">
+                  <Field label="邮箱">
                     <div className="flex gap8">
                       <input className="input" type="email" value={user?.email ?? ''} disabled placeholder="未绑定" />
                       <button className="btn btn-outline" onClick={openEmailModal}>
@@ -427,7 +446,6 @@ export default function Settings() {
                     </button>
                   ))}
                 </div>
-                <p className="small muted mt16">跟随系统时，会随操作系统的浅色 / 深色设置自动切换。</p>
               </Card>
               <Card title="界面配色" icon="gift">
                 <div className="palette-options" role="group" aria-label="界面配色">
@@ -444,7 +462,6 @@ export default function Settings() {
                     </button>
                   ))}
                 </div>
-                <p className="small muted mt16">配色会同时影响按钮、标签、图表与页面背景；收入 / 支出的财务语义色保持不变。</p>
               </Card>
             </>
           )}
@@ -534,7 +551,6 @@ export default function Settings() {
                     </span>
                   ))}
                 </div>
-                <p className="small muted mt16">点击「管理」后可修改或删除自定义分类；内置分类不可修改。删除后历史账单仍显示原分类名称。</p>
               </Card>
             </>
           )}
@@ -554,11 +570,6 @@ export default function Settings() {
                   <Icon name="refresh" size={16} />
                   检查更新
                 </button>
-                <p className="small muted mt16">
-                  {isNativeApp()
-                    ? '有新版本时会提示下载，安装后自动覆盖升级，账单数据保存在服务器不会丢失。'
-                    : '网页版打开或刷新页面即为最新版本。'}
-                </p>
               </Card>
             </>
           )}
@@ -598,9 +609,38 @@ export default function Settings() {
               <span className="avatar avatar-view-img">{avatar}</span>
               <span className="avatar-view-tag">当前头像</span>
             </div>
+
+            {avatarHistory.length > 0 && (
+              <div className="avatar-history">
+                <p className="avatar-history-title">历史头像</p>
+                <div className="avatar-history-list">
+                  {avatarHistory.map((url, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`avatar-history-item ${url === user?.avatar_url ? 'active' : ''}`}
+                      disabled={avatarBusy}
+                      aria-label={`使用历史头像 ${i + 1}`}
+                      onClick={() => void useHistoryAvatar(url)}
+                    >
+                      <img src={url} alt="" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>,
         document.body,
+      )}
+
+      {/* 换头像：应用内裁剪（替代系统「打开方式」） */}
+      {cropSrc && (
+        <AvatarCrop
+          src={cropSrc}
+          onCancel={() => setCropSrc(null)}
+          onDone={(dataUrl) => { setCropSrc(null); void saveAvatar(dataUrl) }}
+        />
       )}
 
       {/* 邮箱更换弹窗 */}
@@ -613,7 +653,7 @@ export default function Settings() {
             </button>
           </>
         }>
-        <Field label="新邮箱" required hint="验证码将发送到这个邮箱；验证通过后才会更新">
+        <Field label="新邮箱" required>
           <input className="input" type="email" value={newEmail}
                  onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" />
         </Field>

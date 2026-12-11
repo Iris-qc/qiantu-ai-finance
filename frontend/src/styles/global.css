@@ -2596,6 +2596,91 @@ a:focus:not(:focus-visible) { outline: none; }
   font-size: 13px;
 }
 
+/* 历史头像：查看头像页底部可换回以前用过的图 */
+.avatar-history { padding: 0 20px 24px; }
+.avatar-history-title { margin: 0 0 10px; color: var(--text-3); font-size: 13px; }
+.avatar-history-list { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.avatar-history-item {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card-2);
+  cursor: pointer;
+}
+.avatar-history-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.avatar-history-item.active { border-color: var(--primary); }
+.avatar-history-item:disabled { opacity: 0.6; cursor: default; }
+
+/* 头像裁剪：应用内「移动和缩放」，替代系统打开方式弹窗 */
+.crop-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  background: #0a0c10;
+  color: #fff;
+}
+.crop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 10px;
+}
+.crop-top strong { font-size: 16px; font-weight: 600; }
+.crop-text-btn {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #d7dbe3;
+  font-size: 15px;
+  cursor: pointer;
+}
+.crop-text-btn.primary { color: #46d39a; font-weight: 600; }
+.crop-text-btn:disabled { opacity: 0.5; cursor: default; }
+.crop-stage {
+  position: relative;
+  margin: auto;
+  overflow: hidden;
+  background: #000;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.crop-img { position: absolute; left: 50%; top: 50%; max-width: none; will-change: transform; }
+.crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  outline: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+  margin: 18px auto 0;
+  padding: 0 28px;
+}
+.crop-zoom input[type='range'] { flex: 1; accent-color: #46d39a; }
+.crop-zoom-sign { color: rgba(255, 255, 255, 0.65); font-size: 16px; }
+.crop-tip {
+  margin: 10px 0 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12.5px;
+  text-align: center;
+}
+.crop-tip-error { color: #ff7d7d; }
+
 .settings-group .card-head { padding-bottom: 8px; }
 .settings-rows { display: flex; flex-direction: column; }
 .settings-row {

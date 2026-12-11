@@ -211,7 +211,8 @@ export default function Layout() {
       </div>
 
       <nav className="bottom-nav" aria-label="移动端导航">
-        {NAV.filter((n) => n.mobile).map((n) => (
+        {/* 「设置」放在「更多」右侧，作为最后一个入口 */}
+        {NAV.filter((n) => n.mobile && n.to !== '/settings').map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
@@ -231,6 +232,16 @@ export default function Layout() {
           <span className="bottom-icon"><Icon name="more-horizontal" size={20} /></span>
           <span className="bottom-label">更多</span>
         </button>
+        {NAV.filter((n) => n.to === '/settings').map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            className={({ isActive }) => `bottom-link ${isActive ? 'active' : ''}`}
+          >
+            <span className="bottom-icon"><Icon name={n.icon} size={20} /></span>
+            <span className="bottom-label">{n.label}</span>
+          </NavLink>
+        ))}
       </nav>
 
       <MoreSheet

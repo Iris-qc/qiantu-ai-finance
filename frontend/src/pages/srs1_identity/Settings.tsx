@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { useProfile } from '../../auth/ProfileContext'
@@ -7,18 +8,25 @@ import type { CategoryOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
 import { Icon } from '../../components/Icon'
+import type { IconName } from '../../components/Icon'
 import { Card, ConfirmDialog, ErrorBox, Field, Loading, Modal, Money } from '../../components/ui'
 import { sanitizeYuanInput, yuanToCents } from '../../utils/money'
-import { applyTheme, getStoredTheme } from '../../utils/theme'
-import type { ThemeMode } from '../../utils/theme'
+import { applyPalette, applyTheme, getStoredPalette, getStoredTheme, THEME_PALETTES } from '../../utils/theme'
+import type { ThemeMode, ThemePalette } from '../../utils/theme'
+import { fileToDataUrl, normalizeAvatar, pickNativeAvatar } from '../../utils/avatar'
+import type { AvatarSource } from '../../utils/avatar'
 import { getCurrentVersion, isNativeApp } from '../../utils/appUpdate'
+
+type SettingsSection = 'root' | 'account' | 'appearance' | 'allowance' | 'calibration' | 'categories' | 'about'
 
 export default function Settings() {
   const { user, logout, refreshMe } = useAuth()
   const { profile, loading, error, refresh } = useProfile()
   const { toast } = useToast()
   const navigate = useNavigate()
+  const avatarInput = useRef<HTMLInputElement>(null)
 
+  const [section, setSection] = useState<SettingsSection>('root')
   const [categories, setCategories] = useState<CategoryOut[]>([])
   const [catBusy, setCatBusy] = useState(false)
   const [catManage, setCatManage] = useState(false)
@@ -26,6 +34,8 @@ export default function Settings() {
   const [allowance, setAllowance] = useState('')
   const [allowanceDay, setAllowanceDay] = useState('1')
   const [allowanceBusy, setAllowanceBusy] = useState(false)
+
+  const [avatarBusy, setAvatarBusy] = useState(false)
 
   // 邮箱更换：必须凭发往新邮箱的验证码
   const [emailModal, setEmailModal] = useState(false)
@@ -49,18 +59,24 @@ export default function Settings() {
   const [deletingCat, setDeletingCat] = useState<CategoryOut | null>(null)
 
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme)
+  const [palette, setPalette] = useState<ThemePalette>(getStoredPalette)
   const [appVersion, setAppVersion] = useState('')
 
   useEffect(() => {
     if (!isNativeApp()) return
     getCurrentVersion()
-      .then((v) => setAppVersion(`v${v.name || '—'}（${v.code}）`))
+      .then((v) => setAppVersion(v.name || ''))
       .catch(() => setAppVersion(''))
   }, [])
 
   function chooseTheme(mode: ThemeMode) {
     applyTheme(mode)
     setTheme(mode)
+  }
+
+  function choosePalette(next: ThemePalette) {
+    applyPalette(next)
+    setPalette(next)
   }
 
   const loadCats = useCallback(() => {
@@ -84,6 +100,59 @@ export default function Settings() {
 
   const expCats = useMemo(() => categories.filter((c) => c.kind === 'expense'), [categories])
   const incCats = useMemo(() => categories.filter((c) => c.kind === 'income'), [categories])
+
+  async function saveAvatar(dataUrl: string) {
+    if (!dataUrl) return
+    setAvatarBusy(true)
+    try {
+      const compressed = await normalizeAvatar(dataUrl)
+      await profileApi.updateAvatar(compressed)
+      await refreshMe()
+      toast('头像已保存', 'success')
+    } catch (err) {
+      toast(isApiError(err) ? err.message : '头像保存失败，请换一张图片', 'error')
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  async function onAvatarPicked(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      await saveAvatar(await fileToDataUrl(file))
+    } catch {
+      toast('图片读取失败', 'error')
+    }
+  }
+
+  async function pickAvatar(source: AvatarSource) {
+    setAvatarBusy(true)
+    try {
+      const dataUrl = await pickNativeAvatar(source)
+      if (dataUrl) await saveAvatar(dataUrl)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      if (/cancel|user denied|no image/i.test(msg)) return
+      toast(isApiError(err) ? err.message : '无法打开相机或相册', 'error')
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true)
+    try {
+      await profileApi.updateAvatar(null)
+      await refreshMe()
+      toast('已移除头像', 'success')
+    } catch (err) {
+      toast(isApiError(err) ? err.message : '移除失败', 'error')
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
 
   async function saveAllowance() {
     const cents = yuanToCents(allowance)
@@ -215,156 +284,306 @@ export default function Settings() {
   if (loading) return <Loading />
   if (error) return <ErrorBox text={error} onRetry={() => void refresh()} />
 
+  const initial = user?.username.slice(0, 1).toUpperCase() ?? '?'
+  const avatar = user?.avatar_url
+    ? <img src={user.avatar_url} alt="头像" />
+    : initial
+
+  const rows: { id: SettingsSection; label: string; sub: string; icon: IconName }[] = [
+    { id: 'account', label: '账户信息', sub: '头像、用户名与邮箱', icon: 'user' },
+    { id: 'appearance', label: '外观', sub: '明暗模式与界面配色', icon: 'sun' },
+    { id: 'allowance', label: '生活费设置', sub: '每月金额与发放日', icon: 'wallet' },
+    { id: 'calibration', label: '资产校准', sub: '校正系统资产计算值', icon: 'scale' },
+    { id: 'categories', label: '分类管理', sub: '新增、修改与删除分类', icon: 'receipt' },
+    { id: 'about', label: '关于与更新', sub: isNativeApp() ? `App ${appVersion || '—'}` : '网页版', icon: 'info' },
+  ]
+
+  function subhead(title: string) {
+    return (
+      <button className="settings-back" onClick={() => setSection('root')}>
+        <Icon name="arrow-left" size={18} />
+        <span>{title}</span>
+      </button>
+    )
+  }
+
   return (
-    <div>
-      {/* 账户信息 */}
-      <Card title="账户信息" icon="user">
-        <div className="grid grid-2">
-          <Field label="用户 ID">
-            <input className="input" value={user?.id ?? ''} disabled />
-          </Field>
-          <Field label="用户名（注册后不可修改）">
-            <input className="input" value={user?.username ?? ''} disabled />
-          </Field>
-          <Field label="邮箱（用于找回密码与验证码登录）">
-            <div className="flex gap8">
-              <input className="input" type="email" value={user?.email ?? ''} disabled placeholder="未绑定" />
-              <button className="btn btn-outline" onClick={openEmailModal}>
-                <Icon name="refresh" size={15} />
-                更换
+    <div className="settings-page">
+      {section === 'root' ? (
+        <>
+          <button className="settings-profile" onClick={() => setSection('account')}>
+            <span className="avatar avatar-lg">{avatar}</span>
+            <span className="settings-profile-text">
+              <strong>{user?.username || '未登录'}</strong>
+              <small>{user?.email || '未绑定邮箱'}</small>
+            </span>
+            <Icon name="chevron-right" size={18} />
+          </button>
+
+          <Card className="settings-group" title="账户" icon="user">
+            <div className="settings-rows">
+              {rows.slice(0, 1).map((r) => (
+                <button className="settings-row" key={r.id} onClick={() => setSection(r.id)}>
+                  <span className="settings-row-icon"><Icon name={r.icon} size={18} /></span>
+                  <span className="settings-row-main"><strong>{r.label}</strong><small>{r.sub}</small></span>
+                  <Icon name="chevron-right" size={17} />
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="settings-group" title="偏好与财务" icon="settings">
+            <div className="settings-rows">
+              {rows.slice(1, 5).map((r) => (
+                <button className="settings-row" key={r.id} onClick={() => setSection(r.id)}>
+                  <span className="settings-row-icon"><Icon name={r.icon} size={18} /></span>
+                  <span className="settings-row-main"><strong>{r.label}</strong><small>{r.sub}</small></span>
+                  <Icon name="chevron-right" size={17} />
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="settings-group" title="其他" icon="info">
+            <div className="settings-rows">
+              <button className="settings-row" onClick={() => setSection('about')}>
+                <span className="settings-row-icon"><Icon name="info" size={18} /></span>
+                <span className="settings-row-main"><strong>关于与更新</strong><small>{isNativeApp() ? `App ${appVersion || '—'}` : '网页版'}</small></span>
+                <Icon name="chevron-right" size={17} />
+              </button>
+              <button className="settings-row danger" onClick={() => { logout(); navigate('/login') }}>
+                <span className="settings-row-icon"><Icon name="logout" size={18} /></span>
+                <span className="settings-row-main"><strong>退出登录</strong></span>
               </button>
             </div>
-          </Field>
-        </div>
-        <div className="flex mt16">
-          <button className="btn btn-danger-outline"
-                  onClick={() => { logout(); navigate('/login') }}>
-            <Icon name="logout" size={16} />
-            退出登录
-          </button>
-        </div>
-      </Card>
+          </Card>
+        </>
+      ) : (
+        <>
+          {section === 'account' && (
+            <>
+              {subhead('账户信息')}
+              <Card title="账户信息" icon="user">
+                <div className="settings-avatar-block">
+                  <span className="avatar avatar-xl">{avatar}</span>
+                  <div className="settings-avatar-actions">
+                    <input
+                      ref={avatarInput}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => void onAvatarPicked(e)}
+                    />
+                    {isNativeApp() ? (
+                      <div className="flex gap8 flex-wrap">
+                        <button className="btn btn-outline" disabled={avatarBusy} onClick={() => void pickAvatar('gallery')}>
+                          <Icon name="image" size={15} />从相册选择
+                        </button>
+                        <button className="btn btn-outline" disabled={avatarBusy} onClick={() => void pickAvatar('camera')}>
+                          <Icon name="camera" size={15} />拍照
+                        </button>
+                      </div>
+                    ) : (
+                      <button className="btn btn-outline" disabled={avatarBusy}
+                              onClick={() => avatarInput.current?.click()}>
+                        <Icon name="image" size={15} />{avatarBusy ? '处理中…' : '选择头像'}
+                      </button>
+                    )}
+                    {user?.avatar_url && (
+                      <button className="btn btn-sm btn-outline mt8" disabled={avatarBusy} onClick={() => void removeAvatar()}>
+                        移除头像
+                      </button>
+                    )}
+                    <p className="small muted mt8">头像会裁剪压缩后保存到账号，换设备登录仍会显示。</p>
+                  </div>
+                </div>
+                <div className="grid grid-2">
+                  <Field label="用户 ID">
+                    <input className="input" value={user?.id ?? ''} disabled />
+                  </Field>
+                  <Field label="用户名（注册后不可修改）">
+                    <input className="input" value={user?.username ?? ''} disabled />
+                  </Field>
+                  <Field label="邮箱（用于找回密码与验证码登录）">
+                    <div className="flex gap8">
+                      <input className="input" type="email" value={user?.email ?? ''} disabled placeholder="未绑定" />
+                      <button className="btn btn-outline" onClick={openEmailModal}>
+                        <Icon name="refresh" size={15} />
+                        更换
+                      </button>
+                    </div>
+                  </Field>
+                </div>
+                <div className="flex mt16">
+                  <button className="btn btn-danger-outline"
+                          onClick={() => { logout(); navigate('/login') }}>
+                    <Icon name="logout" size={16} />
+                    退出登录
+                  </button>
+                </div>
+              </Card>
+            </>
+          )}
 
-      {/* 外观 */}
-      <Card title="外观" icon="sun">
-        <div className="theme-options" role="group" aria-label="主题外观">
-          {([
-            { mode: 'system', label: '跟随系统', icon: 'monitor' },
-            { mode: 'light', label: '浅色', icon: 'sun' },
-            { mode: 'dark', label: '深色', icon: 'moon' },
-          ] as const).map((opt) => (
-            <button
-              key={opt.mode}
-              type="button"
-              className={`theme-option ${theme === opt.mode ? 'active' : ''}`}
-              aria-pressed={theme === opt.mode}
-              onClick={() => chooseTheme(opt.mode)}
-            >
-              <Icon name={opt.icon} size={20} />
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <p className="small muted mt16">跟随系统时，会随操作系统的浅色 / 深色设置自动切换。</p>
-      </Card>
+          {section === 'appearance' && (
+            <>
+              {subhead('外观')}
+              <Card title="明暗模式" icon="sun">
+                <div className="theme-options" role="group" aria-label="主题外观">
+                  {([
+                    { mode: 'system', label: '跟随系统', icon: 'monitor' },
+                    { mode: 'light', label: '浅色', icon: 'sun' },
+                    { mode: 'dark', label: '深色', icon: 'moon' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      className={`theme-option ${theme === opt.mode ? 'active' : ''}`}
+                      aria-pressed={theme === opt.mode}
+                      onClick={() => chooseTheme(opt.mode)}
+                    >
+                      <Icon name={opt.icon} size={20} />
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="small muted mt16">跟随系统时，会随操作系统的浅色 / 深色设置自动切换。</p>
+              </Card>
+              <Card title="界面配色" icon="gift">
+                <div className="palette-options" role="group" aria-label="界面配色">
+                  {THEME_PALETTES.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`palette-option ${palette === opt.id ? 'active' : ''}`}
+                      aria-pressed={palette === opt.id}
+                      onClick={() => choosePalette(opt.id)}
+                    >
+                      <span className="palette-dot" style={{ background: opt.color }} />
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="small muted mt16">配色会同时影响按钮、标签、图表与页面背景；收入 / 支出的财务语义色保持不变。</p>
+              </Card>
+            </>
+          )}
 
-      {/* 生活费设置 */}
-      <Card title="生活费设置" icon="wallet">
-        <div className="grid grid-2">
-          <Field label="每月生活费（元）" hint="仅用于周期计算与建议，实际到账请记收入账单">
-            <input className="input" inputMode="decimal" value={allowance}
-                   onChange={(e) => setAllowance(sanitizeYuanInput(e.target.value))} />
-          </Field>
-          <Field label="发放日" hint="发放日不会自动增加资产">
-            <select className="select" value={allowanceDay}
-                    onChange={(e) => setAllowanceDay(e.target.value)}>
-              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                <option key={d} value={d}>每月 {d} 日</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <button className="btn btn-primary" disabled={allowanceBusy} onClick={() => void saveAllowance()}>
-          <Icon name="check" size={15} />
-          {allowanceBusy ? '保存中…' : '保存生活费设置'}
-        </button>
-      </Card>
+          {section === 'allowance' && (
+            <>
+              {subhead('生活费设置')}
+              <Card title="生活费设置" icon="wallet">
+                <div className="grid grid-2">
+                  <Field label="每月生活费（元）" hint="仅用于周期计算与建议，实际到账请记收入账单">
+                    <input className="input" inputMode="decimal" value={allowance}
+                           onChange={(e) => setAllowance(sanitizeYuanInput(e.target.value))} />
+                  </Field>
+                  <Field label="发放日" hint="发放日不会自动增加资产">
+                    <select className="select" value={allowanceDay}
+                            onChange={(e) => setAllowanceDay(e.target.value)}>
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>每月 {d} 日</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <button className="btn btn-primary" disabled={allowanceBusy} onClick={() => void saveAllowance()}>
+                  <Icon name="check" size={15} />
+                  {allowanceBusy ? '保存中…' : '保存生活费设置'}
+                </button>
+              </Card>
+            </>
+          )}
 
-      {/* 资产校准 */}
-      <Card title="资产校准" icon="scale">
-        <p className="muted mb16">
-          系统资产 = 资产基数 + 收入 − 支出 ± 校准。当前计算值：
-          <span className="strong"> <Money cents={profile?.current_assets_cents ?? 0} /></span>
-        </p>
-        <p className="small muted mb16">
-          如果实际手持金额与系统计算不一致（如遗漏补记、现金丢失等），输入实际金额进行校准；
-          系统会生成一条「资产校准」记录，差额可追溯。校准记录不可编辑，再次校准即可修正。
-        </p>
-        <button className="btn btn-outline" onClick={() => { setCalibValue(''); setCalibErr(''); setCalibOpen(true) }}>
-          <Icon name="scale" size={16} />
-          校准资产
-        </button>
-      </Card>
+          {section === 'calibration' && (
+            <>
+              {subhead('资产校准')}
+              <Card title="资产校准" icon="scale">
+                <p className="muted mb16">
+                  系统资产 = 资产基数 + 收入 − 支出 ± 校准。当前计算值：
+                  <span className="strong"> <Money cents={profile?.current_assets_cents ?? 0} /></span>
+                </p>
+                <p className="small muted mb16">
+                  如果实际手持金额与系统计算不一致（如遗漏补记、现金丢失等），输入实际金额进行校准；
+                  系统会生成一条「资产校准」记录，差额可追溯。校准记录不可编辑，再次校准即可修正。
+                </p>
+                <button className="btn btn-outline" onClick={() => { setCalibValue(''); setCalibErr(''); setCalibOpen(true) }}>
+                  <Icon name="scale" size={16} />
+                  校准资产
+                </button>
+              </Card>
+            </>
+          )}
 
-      {/* 分类管理 */}
-      <Card title="分类管理" icon="receipt" extra={
-        <div className="flex gap8">
-          <button className={`btn btn-sm ${catManage ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => setCatManage((v) => !v)}>
-            {catManage ? '完成管理' : '管理'}
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => openCatModal('create')}>
-            <Icon name="plus" size={14} />
-            新建分类
-          </button>
-        </div>
-      }>
-        <h3 className="muted small mb8">支出分类</h3>
-        <div className="chips mb16">
-          {expCats.map((c) => (
-            <span key={c.id} className="chip" style={{ cursor: 'default' }}>
-              {c.name}
-              {catManage && !c.is_builtin && <>
-                <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
-                <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
-              </>}
-            </span>
-          ))}
-        </div>
-        <h3 className="muted small mb8">收入分类</h3>
-        <div className="chips">
-          {incCats.map((c) => (
-            <span key={c.id} className="chip" style={{ cursor: 'default' }}>
-              {c.name}
-              {catManage && !c.is_builtin && <>
-                <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
-                <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
-              </>}
-            </span>
-          ))}
-        </div>
-        <p className="small muted mt16">点击「管理」后可修改或删除自定义分类；内置分类不可修改。删除后历史账单仍显示原分类名称。</p>
-      </Card>
+          {section === 'categories' && (
+            <>
+              {subhead('分类管理')}
+              <Card title="分类管理" icon="receipt" extra={
+                <div className="flex gap8">
+                  <button className={`btn btn-sm ${catManage ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => setCatManage((v) => !v)}>
+                    {catManage ? '完成管理' : '管理'}
+                  </button>
+                  <button className="btn btn-primary btn-sm" onClick={() => openCatModal('create')}>
+                    <Icon name="plus" size={14} />
+                    新建分类
+                  </button>
+                </div>
+              }>
+                <h3 className="muted small mb8">支出分类</h3>
+                <div className="chips mb16">
+                  {expCats.map((c) => (
+                    <span key={c.id} className="chip" style={{ cursor: 'default' }}>
+                      {c.name}
+                      {catManage && !c.is_builtin && <>
+                        <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
+                        <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
+                      </>}
+                    </span>
+                  ))}
+                </div>
+                <h3 className="muted small mb8">收入分类</h3>
+                <div className="chips">
+                  {incCats.map((c) => (
+                    <span key={c.id} className="chip" style={{ cursor: 'default' }}>
+                      {c.name}
+                      {catManage && !c.is_builtin && <>
+                        <button className="btn-inline" style={{ marginLeft: 6 }} onClick={() => openCatModal('rename', c)}>改</button>
+                        <button className="btn-inline danger" style={{ marginLeft: 4 }} onClick={() => setDeletingCat(c)}>删</button>
+                      </>}
+                    </span>
+                  ))}
+                </div>
+                <p className="small muted mt16">点击「管理」后可修改或删除自定义分类；内置分类不可修改。删除后历史账单仍显示原分类名称。</p>
+              </Card>
+            </>
+          )}
 
-      {/* 关于与更新 */}
-      <Card title="关于与更新" icon="info">
-        <p className="muted">
-          钱途 · 大学生智能财务管理平台
-          {isNativeApp() ? `　App ${appVersion || ''}` : '　网页版'}
-        </p>
-        <button
-          className="btn btn-outline mt16"
-          onClick={() => window.dispatchEvent(new CustomEvent('csaifm:check-update'))}
-        >
-          <Icon name="refresh" size={16} />
-          检查更新
-        </button>
-        <p className="small muted mt16">
-          {isNativeApp()
-            ? '有新版本时会提示下载，安装后自动覆盖升级，账单数据保存在服务器不会丢失。'
-            : '网页版打开或刷新页面即为最新版本。'}
-        </p>
-      </Card>
+          {section === 'about' && (
+            <>
+              {subhead('关于与更新')}
+              <Card title="关于与更新" icon="info">
+                <p className="muted">
+                  钱途 · 大学生智能财务管理平台
+                  {isNativeApp() ? `　App ${appVersion || ''}` : '　网页版'}
+                </p>
+                <button
+                  className="btn btn-outline mt16"
+                  onClick={() => window.dispatchEvent(new CustomEvent('csaifm:check-update'))}
+                >
+                  <Icon name="refresh" size={16} />
+                  检查更新
+                </button>
+                <p className="small muted mt16">
+                  {isNativeApp()
+                    ? '有新版本时会提示下载，安装后自动覆盖升级，账单数据保存在服务器不会丢失。'
+                    : '网页版打开或刷新页面即为最新版本。'}
+                </p>
+              </Card>
+            </>
+          )}
+        </>
+      )}
 
       {/* 邮箱更换弹窗 */}
       <Modal open={emailModal} title="更换邮箱" onClose={() => setEmailModal(false)}

@@ -8,7 +8,10 @@ from ...core.deps import get_current_user, get_db
 from ...core.errors import biz_error
 from ...core.money import cents_to_yuan
 from ...models import Bill, Profile, User
-from ...schemas.srs1_identity.profile import CalibrateIn, ProfileEmailIn, ProfileInitIn, ProfileOut, ProfileUpdateIn
+from ...schemas.srs1_identity.common import UserOut
+from ...schemas.srs1_identity.profile import (
+    AvatarIn, CalibrateIn, ProfileEmailIn, ProfileInitIn, ProfileOut, ProfileUpdateIn,
+)
 from ...schemas.srs1_identity.auth import RegisterIn
 from ...services.assets import ADJUSTMENT_CATEGORY, asset_breakdown, current_assets
 from ...services.srs9_alerts.allowance import sync_allowance_notification
@@ -99,6 +102,16 @@ def calibrate(body: CalibrateIn, user: User = Depends(get_current_user),
     db.add(bill)
     db.commit()
     return _to_out(db, user.id, p)
+
+
+@router.put("/avatar", response_model=UserOut)
+def update_avatar(body: AvatarIn, user: User = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    """更新或移除用户头像（头像随账号保存，前端已压缩为 256×256 JPEG）。"""
+    user.avatar_url = body.avatar_url
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)
 
 
 @router.put("/email", response_model=dict)

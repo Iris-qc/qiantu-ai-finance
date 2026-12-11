@@ -80,6 +80,7 @@ export default function Layout() {
   const unread = useUnread()
   const current = NAV.find((n) => n.to === location.pathname)
   const initial = user?.username.slice(0, 1).toUpperCase() ?? '?'
+  const avatar = user?.avatar_url ? <img src={user.avatar_url} alt="" /> : initial
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
 
@@ -140,7 +141,7 @@ export default function Layout() {
         </nav>
 
         <div className="side-user">
-          <div className="avatar">{initial}</div>
+          <div className="avatar">{avatar}</div>
           <div className="side-user-info">
             <div className="side-user-name">{user?.username}</div>
             <div className="side-user-sub">
@@ -198,7 +199,7 @@ export default function Layout() {
               )}
             </button>
             <div className="topbar-user-wrap">
-              <span className="topbar-avatar" aria-hidden="true">{initial}</span>
+              <span className="topbar-avatar" aria-hidden="true">{avatar}</span>
               <span className="topbar-user">{user?.username}</span>
             </div>
           </div>

@@ -16,6 +16,7 @@ class UserOut(BaseModel):
     id: int
     username: str
     email: str | None = None
+    avatar_url: str | None = None
     created_at: datetime
 
 

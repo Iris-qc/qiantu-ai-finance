@@ -38,6 +38,8 @@ export const profileApi = {
     api.post<ProfileOut>('/profile/calibrate', body),
   bindEmail: (body: { email: string; code: string }) =>
     api.put<{ message: string }>('/profile/email', body),
+  updateAvatar: (avatarUrl: string | null) =>
+    api.put<UserOut>('/profile/avatar', { avatar_url: avatarUrl }),
 }
 
 // —— 分类 ——

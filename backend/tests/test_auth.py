@@ -157,6 +157,23 @@ def test_email_code_login_unknown_email(client):
     assert r.json()["detail"]["code"] == "EMAIL_NOT_FOUND"
 
 
+def test_avatar_update_and_remove(client):
+    data = register(client)
+    h = auth_header(data["access_token"])
+    avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2w=="
+    r = client.put("/api/profile/avatar", json={"avatar_url": avatar}, headers=h)
+    assert r.status_code == 200
+    assert r.json()["avatar_url"] == avatar
+    assert client.get("/api/auth/me", headers=h).json()["avatar_url"] == avatar
+    # 非法格式不得写入
+    r = client.put("/api/profile/avatar", json={"avatar_url": "https://example.com/a.png"}, headers=h)
+    assert r.status_code == 422
+    # 传 null 表示移除
+    r = client.put("/api/profile/avatar", json={"avatar_url": None}, headers=h)
+    assert r.status_code == 200
+    assert r.json()["avatar_url"] is None
+
+
 def test_change_email_requires_verification(client):
     data = register(client)
     h = auth_header(data["access_token"])

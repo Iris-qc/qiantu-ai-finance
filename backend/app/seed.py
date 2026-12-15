@@ -109,7 +109,7 @@ def seed() -> None:
             db.add(p)
             db.flush()
         from .models import Account
-        default_acc = db.execute(select(Account).where(Account.user_id == user.id)).scalar_one_or_none()
+        default_acc = db.execute(select(Account).where(Account.user_id == user.id, Account.is_default.is_(True))).scalars().first()
         if default_acc is None:
             db.add(Account(user_id=user.id, name="现金", kind="cash",
                            initial_cents=p.initial_assets_cents, sort_order=0, is_default=True))

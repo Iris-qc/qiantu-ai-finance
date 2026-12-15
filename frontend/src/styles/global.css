@@ -1175,6 +1175,29 @@ a:focus:not(:focus-visible) { outline: none; }
 }
 .bill-row:last-child { border-bottom: none; }
 .bill-row:hover { background: var(--card-2); }
+.bill-clickable { cursor: pointer; }
+.bill-clickable:active { background: var(--card-2); }
+.table tr.bill-clickable { cursor: pointer; }
+.table tr.bill-clickable:hover { background: var(--card-2); }
+.bill-detail-amount {
+  font-size: 30px;
+  font-weight: 800;
+  text-align: center;
+  padding: 10px 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bill-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.bill-detail-row:last-child { border-bottom: none; }
+.bill-detail-row > span:first-child { color: var(--text-3); flex-shrink: 0; }
+.bill-detail-row > span:last-child { text-align: right; word-break: break-all; }
 
 .bill-icon {
   display: grid;
@@ -1977,7 +2000,15 @@ a:focus:not(:focus-visible) { outline: none; }
 /* ============================================================
    通知
    ============================================================ */
-.notification-row { align-items: flex-start; }
+.notification-row { align-items: flex-start; flex-wrap: wrap; }
+.notification-row .bill-main { flex: 1 1 220px; min-width: 0; }
+.notification-row .bill-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.notification-row .bill-sub { max-width: 100%; }
 .notification-row.is-unread {
   background: linear-gradient(90deg, var(--primary-softer), transparent 76%);
 }
@@ -2116,7 +2147,8 @@ a:focus:not(:focus-visible) { outline: none; }
   color: var(--text-3);
   pointer-events: none;
 }
-.search-field .input { padding-left: 36px; }
+.search-field .input { padding-left: 36px; padding-right: 84px; }
+.search-field > .btn { position: absolute; right: 3px; top: 3px; bottom: 3px; }
 
 .category-cell {
   display: inline-flex;
@@ -2772,4 +2804,34 @@ a:focus:not(:focus-visible) { outline: none; }
   .settings-avatar-block { align-items: flex-start; }
   .settings-avatar-block .btn { min-height: 38px; }
   .palette-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ============================================================
+   资产构成 / 账户
+   ============================================================ */
+.asset-groups { display: grid; gap: 14px; }
+.asset-group { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.asset-group-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 14px;
+  background: var(--card-2);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.asset-group-head > span:first-child { display: inline-flex; align-items: center; gap: 7px; }
+.asset-group-head .strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.asset-account-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.asset-account-name { font-weight: 600; }
+.asset-account-balance { margin-left: auto; font-weight: 750; font-variant-numeric: tabular-nums; }
+.asset-account-row .small { width: 100%; }
+.asset-transfer-log { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.asset-transfer-row {
+  display: flex; justify-content: space-between;
+  padding: 5px 0; font-size: 12px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }

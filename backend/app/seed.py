@@ -108,6 +108,12 @@ def seed() -> None:
                         allowance_cents=200000, allowance_day=1)
             db.add(p)
             db.flush()
+        from .models import Account
+        default_acc = db.execute(select(Account).where(Account.user_id == user.id)).scalar_one_or_none()
+        if default_acc is None:
+            db.add(Account(user_id=user.id, name="现金", kind="cash",
+                           initial_cents=p.initial_assets_cents, sort_order=0, is_default=True))
+            db.flush()
 
         if db.execute(select(func.count(Bill.id)).where(Bill.user_id == user.id)).scalar_one() == 0:
             seed_bills(db, user, cats)

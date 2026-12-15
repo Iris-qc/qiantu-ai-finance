@@ -18,6 +18,9 @@ class Goal(Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     target_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)  # > 0
     current_cents: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # >= 0
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     deadline: Mapped[date] = mapped_column(Date, nullable=False)
     note: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(

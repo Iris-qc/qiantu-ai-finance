@@ -1,11 +1,11 @@
 // 后端接口的一一映射（见 backend/app/api/）
 import { api } from './client'
 import type {
-  AdviceOut, BillListOut, BillOut, BudgetOverviewOut, CategoryOut, CategoryStatsOut,
+  AccountKind, AccountOut, AdviceOut, BillListOut, BillOut, BudgetOverviewOut, CategoryOut, CategoryStatsOut,
   ChatSessionDetail, ChatSessionSummary,
   DraftConfirmOut, GoalListOut, GoalOut, NlParseOut, NotificationListOut, NotificationOut,
   OcrParseOut, ProfileOut, ReportListOut, ReportOut, ReportPeriodsOut, SpeechParseOut,
-  SummaryOut, TokenOut, TrendOut, UserOut,
+  SummaryOut, TokenOut, TransferOut, TrendOut, UserOut,
 } from './types'
 
 // —— 认证 ——
@@ -28,6 +28,19 @@ export const authApi = {
       '/auth/password-reset/request', { email }),
   confirmReset: (body: { email: string; code: string; new_password: string }) =>
     api.post<{ message: string }>('/auth/password-reset/confirm', body),
+}
+
+// —— 资产账户 ——
+export const accountApi = {
+  list: () => api.get<AccountOut[]>('/accounts'),
+  create: (body: { name: string; kind: AccountKind; initial_cents: number; target_cents?: number | null; deadline?: string | null; note?: string | null }) =>
+    api.post<AccountOut>('/accounts', body),
+  update: (id: number, body: Partial<{ name: string; kind: AccountKind; initial_cents: number; target_cents: number | null; deadline: string | null; note: string | null; sort_order: number }>) =>
+    api.patch<AccountOut>(`/accounts/${id}`, body),
+  remove: (id: number) => api.delete(`/accounts/${id}`),
+  transfer: (body: { from_account_id: number; to_account_id: number; amount_cents: number; occurred_at?: string; note?: string }) =>
+    api.post<TransferOut>('/accounts/transfer', body),
+  transfers: () => api.get<TransferOut[]>('/accounts/transfers'),
 }
 
 // —— 档案 ——
@@ -132,7 +145,7 @@ export const notificationApi = {
 // —— 报告 ——
 export const reportApi = {
   periods: () => api.get<ReportPeriodsOut>('/reports/periods'),
-  generate: (body: { report_type: 'monthly' | 'semester' | 'annual'; period_start?: string; period_end?: string }) =>
+  generate: (body: { report_type: 'monthly' | 'semester' | 'annual' | 'custom'; period_start?: string; period_end?: string }) =>
     api.post<ReportOut>('/reports/generate', body),
   list: () => api.get<ReportListOut>('/reports'),
   get: (id: number) => api.get<ReportOut>(`/reports/${id}`),

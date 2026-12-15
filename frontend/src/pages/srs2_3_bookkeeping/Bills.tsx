@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { billApi, categoryApi } from '../../api/endpoints'
-import type { BillListOut, BillOut, BillType, CategoryOut } from '../../api/types'
+import { accountApi, billApi, categoryApi } from '../../api/endpoints'
+import type { AccountOut, BillListOut, BillOut, BillType, CategoryOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
 import { useProfile } from '../../auth/ProfileContext'
@@ -19,11 +19,12 @@ interface FormState {
   bill_type: 'income' | 'expense'
   amount: string
   category_id: string
+  account_id: string
   occurred_at: string
   note: string
 }
 
-const EMPTY_FORM: FormState = { bill_type: 'expense', amount: '', category_id: '', occurred_at: '', note: '' }
+const EMPTY_FORM: FormState = { bill_type: 'expense', amount: '', category_id: '', account_id: '', occurred_at: '', note: '' }
 
 function lastDayOfMonth(month: string): string {
   const [y, m] = month.split('-').map(Number)
@@ -36,6 +37,7 @@ export default function Bills() {
   const { profile } = useProfile()
 
   const [categories, setCategories] = useState<CategoryOut[]>([])
+  const [accounts, setAccounts] = useState<AccountOut[]>([])
   const [data, setData] = useState<BillListOut | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -44,6 +46,7 @@ export default function Bills() {
   const [monthFilter, setMonthFilter] = useState<string>('')
   const [catFilter, setCatFilter] = useState<string>('')
   const [keyword, setKeyword] = useState('')
+  const [draftKeyword, setDraftKeyword] = useState('')
   const [page, setPage] = useState(1)
 
   const [formOpen, setFormOpen] = useState(false)
@@ -53,9 +56,11 @@ export default function Bills() {
   const [formBusy, setFormBusy] = useState(false)
   const [deleting, setDeleting] = useState<BillOut | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [viewing, setViewing] = useState<BillOut | null>(null)
 
   const loadCategories = useCallback(() => {
     categoryApi.list().then(setCategories).catch(() => setCategories([]))
+    accountApi.list().then(setAccounts).catch(() => setAccounts([]))
   }, [])
 
   const load = useCallback(() => {
@@ -106,9 +111,11 @@ export default function Bills() {
   const incCats = useMemo(() => categories.filter((c) => c.kind === 'income'), [categories])
   const totalPages = data ? Math.max(Math.ceil(data.total / data.page_size), 1) : 1
 
+  const defaultAccountId = accounts.find((a) => a.is_default)?.id ?? accounts[0]?.id ?? ''
+
   function openCreate() {
     setEditing(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, account_id: defaultAccountId ? String(defaultAccountId) : '' })
     setFormErr('')
     setFormOpen(true)
   }
@@ -123,6 +130,7 @@ export default function Bills() {
       bill_type: 'income',
       amount,
       category_id: cat ? String(cat.id) : '',
+      account_id: defaultAccountId ? String(defaultAccountId) : '',
       occurred_at: isoToLocalInput(new Date().toISOString()),
       note: '生活费',
     })
@@ -131,12 +139,18 @@ export default function Bills() {
     if (!cat) toast('未找到「生活费」收入分类，请在弹窗里手动选择', 'info')
   }
 
+  function openDetail(b: BillOut) {
+    setViewing(b)
+  }
+
   function openEdit(b: BillOut) {
+    setViewing(null)
     setEditing(b)
     setForm({
       bill_type: b.bill_type === 'adjustment' ? 'expense' : b.bill_type,
       amount: (b.amount_cents / 100).toString(),
       category_id: b.category_id ? String(b.category_id) : '',
+      account_id: b.account_id ? String(b.account_id) : '',
       occurred_at: isoToLocalInput(b.occurred_at),
       note: b.note ?? '',
     })
@@ -161,6 +175,7 @@ export default function Bills() {
       bill_type: form.bill_type,
       amount_cents: cents,
       category_id: catId,
+      account_id: form.account_id ? Number(form.account_id) : null,
       occurred_at: form.occurred_at ? localInputToIso(form.occurred_at) : null,
       note: form.note.trim() || null,
     }
@@ -204,7 +219,17 @@ export default function Bills() {
     setMonthFilter('')
     setCatFilter('')
     setKeyword('')
+    setDraftKeyword('')
     setPage(1)
+  }
+
+  function applyKeyword() {
+    const value = draftKeyword.trim()
+    setKeyword(value)
+    setDraftKeyword(value)
+    setPage(1)
+    // 收起输入法：让搜索框失焦
+    ;(document.activeElement as HTMLElement | null)?.blur()
   }
 
   const catOptions = typeFilter === 'income' ? incCats : typeFilter === 'expense' ? expCats : categories
@@ -256,10 +281,21 @@ export default function Bills() {
           </select>
           <div className="search-field">
             <Icon name="search" size={16} />
-            <input className="input" value={keyword} placeholder="搜索分类或备注…"
-                   onChange={(e) => { setKeyword(e.target.value); setPage(1) }} aria-label="搜索" />
+            <input className="input" value={draftKeyword} placeholder="搜索分类或备注…"
+                   onChange={(e) => setDraftKeyword(e.target.value)}
+                   onKeyDown={(e) => { if (e.key === 'Enter') applyKeyword() }}
+                   onBlur={() => { if (draftKeyword.trim() !== keyword) applyKeyword() }}
+                   aria-label="搜索" />
+            <button
+              type="button"
+              className={`btn btn-sm ${keyword ? 'btn-primary' : 'btn-outline'}`}
+              onClick={applyKeyword}
+            >
+              <Icon name="search" size={14} />
+              {keyword ? '筛选中' : '筛选'}
+            </button>
           </div>
-          {(typeFilter || monthFilter || catFilter || keyword) && (
+          {(typeFilter || monthFilter || catFilter || keyword || draftKeyword) && (
             <button className="btn btn-ghost btn-sm" onClick={resetFilters}>
               <Icon name="x" size={14} />
               清除筛选
@@ -294,7 +330,7 @@ export default function Bills() {
                   </thead>
                   <tbody>
                     {data.items.map((b) => (
-                      <tr key={b.id}>
+                      <tr key={b.id} className="bill-clickable" onClick={() => openDetail(b)}>
                         <td className="small">{formatDateTime(b.occurred_at)}</td>
                         <td>
                           <span className={`badge ${b.bill_type === 'income' ? 'badge-success' : b.bill_type === 'expense' ? 'badge-danger' : 'badge-warning'}`}>
@@ -311,11 +347,11 @@ export default function Bills() {
                         <td className="num"><DirectionMoney cents={b.amount_cents} type={b.bill_type} /></td>
                         <td className="bill-actions">
                           {b.bill_type !== 'adjustment' && (
-                            <button className="btn-inline" onClick={() => openEdit(b)}>
+                            <button className="btn-inline" onClick={(e) => { e.stopPropagation(); openEdit(b) }}>
                               <Icon name="edit" size={13} />编辑
                             </button>
                           )}
-                          <button className="btn-inline danger" onClick={() => setDeleting(b)}>
+                          <button className="btn-inline danger" onClick={(e) => { e.stopPropagation(); setDeleting(b) }}>
                             <Icon name="trash" size={13} />删除
                           </button>
                         </td>
@@ -327,7 +363,7 @@ export default function Bills() {
               {/* 移动端卡片式列表 */}
               <div className="list mobile-bills">
                 {data.items.map((b) => (
-                  <div key={b.id} className="bill-row">
+                  <div key={b.id} className="bill-row bill-clickable" onClick={() => openDetail(b)}>
                     <div className={`bill-icon ${b.bill_type}`}>
                       <Icon name={billIcon(b.bill_type, b.category_name)} size={19} />
                     </div>
@@ -342,11 +378,11 @@ export default function Bills() {
                       <DirectionMoney cents={b.amount_cents} type={b.bill_type} className="bill-amount" />
                       <div className="flex gap8 mt8" style={{ justifyContent: 'flex-end' }}>
                         {b.bill_type !== 'adjustment' && (
-                          <button className="btn-inline" onClick={() => openEdit(b)}>
+                          <button className="btn-inline" onClick={(e) => { e.stopPropagation(); openEdit(b) }}>
                             <Icon name="edit" size={13} />编辑
                           </button>
                         )}
-                        <button className="btn-inline danger" onClick={() => setDeleting(b)}>
+                        <button className="btn-inline danger" onClick={(e) => { e.stopPropagation(); setDeleting(b) }}>
                           <Icon name="trash" size={13} />删除
                         </button>
                       </div>
@@ -401,6 +437,12 @@ export default function Bills() {
             {formCatOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
+        <Field label="账户">
+          <select className="select" value={form.account_id}
+                  onChange={(e) => setForm({ ...form, account_id: e.target.value })}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}（¥{centsToYuan(a.balance_cents)}）</option>)}
+          </select>
+        </Field>
         <Field label="发生时间（留空为当前时间）">
           <input className="input" type="datetime-local" value={form.occurred_at}
                  onChange={(e) => setForm({ ...form, occurred_at: e.target.value })} />
@@ -410,6 +452,38 @@ export default function Bills() {
                  onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="最多 200 字" />
         </Field>
         {formErr && <div className="form-error">{formErr}</div>}
+      </Modal>
+
+      {/* 账单详情：点条目直接查看，编辑作为独立操作 */}
+      <Modal open={!!viewing} title="账单详情" onClose={() => setViewing(null)}
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setViewing(null)}>关闭</button>
+            {viewing && viewing.bill_type !== 'adjustment' && (
+              <button className="btn btn-primary" onClick={() => openEdit(viewing)}>
+                <Icon name="edit" size={14} />编辑
+              </button>
+            )}
+          </>
+        }>
+        {viewing && (
+          <div className="bill-detail">
+            <div className="bill-detail-amount">
+              <DirectionMoney cents={viewing.amount_cents} type={viewing.bill_type} />
+            </div>
+            <div className="bill-detail-row">
+              <span>类型</span>
+              <span className={`badge ${viewing.bill_type === 'income' ? 'badge-success' : viewing.bill_type === 'expense' ? 'badge-danger' : 'badge-warning'}`}>
+                {viewing.bill_type === 'income' ? '收入' : viewing.bill_type === 'expense' ? '支出' : '校准'}
+              </span>
+            </div>
+            <div className="bill-detail-row"><span>分类</span><span>{viewing.category_name}</span></div>
+            <div className="bill-detail-row"><span>时间</span><span>{formatDateTime(viewing.occurred_at)}</span></div>
+            <div className="bill-detail-row"><span>备注</span><span>{viewing.note || '无'}</span></div>
+            <div className="bill-detail-row"><span>来源</span><span>{viewing.source === 'manual' ? '手动记账' : viewing.source === 'nlp' ? '自然语言' : viewing.source === 'voice' ? '语音' : viewing.source === 'ocr' ? '拍照识票' : viewing.source}</span></div>
+            <div className="bill-detail-row"><span>账户</span><span>{viewing.account_name || '现金'}</span></div>
+          </div>
+        )}
       </Modal>
 
       {/* 删除确认 */}

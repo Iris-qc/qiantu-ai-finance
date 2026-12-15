@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import { Capacitor } from '@capacitor/core'
-import { aiApi, categoryApi } from '../../api/endpoints'
-import type { CategoryOut, DraftItem } from '../../api/types'
+import { accountApi, aiApi, categoryApi } from '../../api/endpoints'
+import type { AccountOut, CategoryOut, DraftItem } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
 import { Icon } from '../../components/Icon'
@@ -31,6 +31,7 @@ export default function AiBookkeeping({ onConfirmed }: Props) {
   const { toast } = useToast()
   const [tab, setTab] = useState<Tab>('text')
   const [categories, setCategories] = useState<CategoryOut[]>([])
+  const [accounts, setAccounts] = useState<AccountOut[]>([])
 
   const [nlText, setNlText] = useState('')
   const [nlBusy, setNlBusy] = useState(false)
@@ -52,13 +53,15 @@ export default function AiBookkeeping({ onConfirmed }: Props) {
 
   useEffect(() => {
     categoryApi.list().then(setCategories).catch(() => setCategories([]))
+    accountApi.list().then(setAccounts).catch(() => setAccounts([]))
   }, [])
 
   const catsFor = useCallback((type: 'income' | 'expense') =>
     categories.filter((c) => c.kind === type), [categories])
 
   function applyDraftResult(items: DraftItem[], modeNotice: string) {
-    setDrafts(items)
+    const defaultId = accounts.find((a) => a.is_default)?.id ?? accounts[0]?.id ?? null
+    setDrafts(items.map((d) => ({ ...d, account_id: d.account_id ?? defaultId })))
     setNotice(modeNotice)
   }
 
@@ -335,6 +338,11 @@ export default function AiBookkeeping({ onConfirmed }: Props) {
                 {catsFor(d.bill_type).map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
+              </select>
+              <select className="select" style={{ width: 120 }}
+                      value={d.account_id ?? ''}
+                      onChange={(e) => updateDraft(i, { account_id: e.target.value ? Number(e.target.value) : null })}>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
               <input className="input" type="datetime-local" style={{ width: 190 }}
                      value={d.occurred_at ? isoToLocalInput(d.occurred_at) : ''}

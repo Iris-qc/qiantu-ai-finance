@@ -18,9 +18,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 7 * 24 * 60  # 7 天
 
-    # 登录安全：连续失败 login_max_failures 次后锁定 login_lock_minutes 分钟（数据词典"连续三次登录失败锁定"）
-    login_max_failures: int = 3
-    login_lock_minutes: int = 15
+    # 登录安全：连续失败 login_max_failures 次后锁定 login_lock_minutes 分钟
+    login_max_failures: int = 5
+    login_lock_minutes: int = 5
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 

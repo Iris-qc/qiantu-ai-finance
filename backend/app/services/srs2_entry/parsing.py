@@ -166,6 +166,8 @@ _EXTERNAL_PROMPT = """你是记账助手。从用户输入的中文自然语言�
 - note：简要说明，可空
 - merchant：商家名，可空
 
+收支判断规则：「充饭卡」「充校园卡」「充水卡电卡」「话费充值」都是支出，不是收入；「还花呗」「还信用卡」「还款」也是支出。只有工资、兼职、奖学金、红包、退款才是收入。钱从自己账户转到另一个账户不算收入。
+
 示例（今天是 {today}）：
 输入「昨天午饭25，打车18」→
 [{{"bill_type":"expense","amount":25,"category":"餐饮","date":"{yesterday}","note":"午饭","merchant":null}},{{"bill_type":"expense","amount":18,"category":"交通","date":"{yesterday}","note":"打车","merchant":null}}]

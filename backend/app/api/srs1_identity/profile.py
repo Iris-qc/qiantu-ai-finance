@@ -7,7 +7,7 @@ from ...core import timeutil
 from ...core.deps import get_current_user, get_db
 from ...core.errors import biz_error
 from ...core.money import cents_to_yuan
-from ...models import Bill, Profile, User
+from ...models import Account, Bill, Profile, User
 from ...schemas.srs1_identity.common import UserOut
 from ...schemas.srs1_identity.profile import (
     AvatarIn, CalibrateIn, ProfileEmailIn, ProfileInitIn, ProfileOut, ProfileUpdateIn,
@@ -32,7 +32,7 @@ def _get_or_create_profile(db: Session, user_id: int) -> Profile:
 def _to_out(db: Session, user_id: int, p: Profile) -> ProfileOut:
     b = asset_breakdown(db, user_id)
     base = p.initial_assets_cents if p.initialized else 0
-    cur = base + b["income"] - b["expense"] + b["adjustment"]
+    cur = current_assets(db, user_id)
     today = timeutil.now().date()
     days = timeutil.days_to_next_allowance(p.allowance_day, today)
     nxt = timeutil.next_allowance_date(p.allowance_day, today)
@@ -66,6 +66,15 @@ def init_profile(body: ProfileInitIn, user: User = Depends(get_current_user),
     p.initial_assets_cents = body.initial_assets_cents
     p.allowance_cents = body.allowance_cents
     p.allowance_day = body.allowance_day
+    # 首次初始化时建立默认现金账户，资产基数作为它的初始余额
+    has_account = db.execute(
+        select(Account.id).where(Account.user_id == user.id)
+    ).first()
+    if has_account is None:
+        db.add(Account(
+            user_id=user.id, name="现金", kind="cash",
+            initial_cents=body.initial_assets_cents, sort_order=0, is_default=True,
+        ))
     db.commit()
     return _to_out(db, user.id, p)
 
@@ -92,9 +101,13 @@ def calibrate(body: CalibrateIn, user: User = Depends(get_current_user),
     delta = body.actual_assets_cents - cur
     if delta == 0:
         raise biz_error("NO_CHANGE", f"当前资产已是 {cents_to_yuan(cur)} 元，无需校准")
+    default_account = db.execute(
+        select(Account).where(Account.user_id == user.id, Account.is_default.is_(True))
+    ).scalars().first()
     bill = Bill(
         user_id=user.id, bill_type="adjustment", amount_cents=delta,
         category_id=None, category_name=ADJUSTMENT_CATEGORY,
+        account_id=default_account.id if default_account else None,
         occurred_at=timeutil.now(), source="manual",
         note=f"资产校准：用户录入实际资产 {cents_to_yuan(body.actual_assets_cents)} 元"
              f"（原计算值 {cents_to_yuan(cur)} 元，差额 {cents_to_yuan(delta)} 元）",

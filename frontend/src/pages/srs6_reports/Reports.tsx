@@ -9,7 +9,8 @@ import { Icon } from '../../components/Icon'
 import { Card, ConfirmDialog, Empty, ErrorBox, Field, Loading, Modal, Money } from '../../components/ui'
 import { centsToYuan, formatDateTime } from '../../utils/money'
 
-const TYPE_LABEL: Record<string, string> = { monthly: '月报', semester: '学期报', annual: '年报' }
+const TYPE_LABEL: Record<string, string> = { monthly: '月报', semester: '学期报', annual: '年报', custom: '自定义' }
+type GenType = 'monthly' | 'semester' | 'annual' | 'custom'
 
 export default function Reports() {
   const { toast } = useToast()
@@ -19,8 +20,10 @@ export default function Reports() {
   const [error, setError] = useState('')
 
   const [genOpen, setGenOpen] = useState(false)
-  const [genType, setGenType] = useState<'monthly' | 'semester' | 'annual'>('monthly')
+  const [genType, setGenType] = useState<GenType>('monthly')
   const [genPeriod, setGenPeriod] = useState('')
+  const [genStart, setGenStart] = useState('')
+  const [genEnd, setGenEnd] = useState('')
   const [genBusy, setGenBusy] = useState(false)
   const [genErr, setGenErr] = useState('')
 
@@ -43,27 +46,42 @@ export default function Reports() {
   useEffect(() => { load() }, [load])
 
   function openGen() {
+    const today = new Date()
+    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const first = new Date(today.getFullYear(), today.getMonth(), 1)
     setGenType('monthly')
     setGenPeriod(periods?.monthly[0] ?? '')
+    setGenStart(fmt(first))
+    setGenEnd(fmt(today))
     setGenErr('')
     setGenOpen(true)
   }
 
+  function chooseType(t: GenType) {
+    setGenType(t)
+    setGenErr('')
+    if (t === 'monthly') setGenPeriod(periods?.monthly[0] ?? '')
+    else if (t === 'annual') setGenPeriod(periods?.years[0] ?? '')
+    else if (t === 'semester') {
+      const s = periods?.semesters[0]
+      setGenStart(s?.start ?? '')
+      setGenEnd(s?.end ?? '')
+    }
+  }
+
   async function doGenerate() {
     setGenErr('')
-    if (!genPeriod) {
-      setGenErr('请选择报告周期')
-      return
+    let body: { report_type: GenType; period_start?: string; period_end?: string }
+    if (genType === 'monthly' || genType === 'annual') {
+      if (!genPeriod) { setGenErr('请选择报告周期'); return }
+      body = { report_type: genType, period_start: genPeriod }
+    } else {
+      if (!genStart || !genEnd) { setGenErr('请选择开始和结束日期'); return }
+      if (genStart > genEnd) { setGenErr('开始日期不能晚于结束日期'); return }
+      body = { report_type: genType, period_start: genStart, period_end: genEnd }
     }
     setGenBusy(true)
     try {
-      let body: { report_type: 'monthly' | 'semester' | 'annual'; period_start?: string; period_end?: string }
-      if (genType === 'monthly') body = { report_type: 'monthly', period_start: genPeriod }
-      else if (genType === 'annual') body = { report_type: 'annual', period_start: genPeriod }
-      else {
-        const sem = periods?.semesters.find((s) => s.label === genPeriod)
-        body = { report_type: 'semester', period_start: sem?.start, period_end: sem?.end }
-      }
       const rep = await reportApi.generate(body)
       toast('报告已生成', 'success')
       setGenOpen(false)
@@ -114,7 +132,7 @@ export default function Reports() {
   return (
     <div>
       <div className="flex-between mb16">
-        <p className="muted">生成月度 / 学期 / 年度消费报告，可在网页查看并导出 PDF</p>
+        <p className="muted">生成月度 / 学期 / 年度 / 自定义消费报告，可在网页查看并导出 PDF</p>
         <button className="btn btn-primary" onClick={openGen}>
           <Icon name="plus" size={16} />
           生成报告
@@ -265,35 +283,52 @@ export default function Reports() {
           </>
         }>
         <Field label="报告类型" required>
-          <div className="flex gap8">
-            {(['monthly', 'semester', 'annual'] as const).map((t) => (
+          <div className="flex gap8 wrap">
+            {(['monthly', 'semester', 'annual', 'custom'] as const).map((t) => (
               <button key={t} className={`chip ${genType === t ? 'active' : ''}`}
-                      onClick={() => {
-                        setGenType(t)
-                        setGenPeriod(t === 'monthly' ? (periods?.monthly[0] ?? '')
-                          : t === 'annual' ? (periods?.years[0] ?? '')
-                          : (periods?.semesters[0]?.label ?? ''))
-                      }}>
+                      onClick={() => chooseType(t)}>
                 {TYPE_LABEL[t]}
               </button>
             ))}
           </div>
         </Field>
-        <Field label="报告周期" required>
-          <select className="select" value={genPeriod} onChange={(e) => setGenPeriod(e.target.value)}>
-            {genType === 'monthly' && (periods?.monthly ?? []).map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-            {genType === 'annual' && (periods?.years ?? []).map((y) => (
-              <option key={y} value={y}>{y} 年</option>
-            ))}
-            {genType === 'semester' && (periods?.semesters ?? []).map((s) => (
-              <option key={s.label} value={s.label}>{s.label}（{s.start} ~ {s.end}）</option>
-            ))}
-          </select>
-        </Field>
+        {(genType === 'monthly' || genType === 'annual') && (
+          <Field label="报告周期" required>
+            <select className="select" value={genPeriod} onChange={(e) => setGenPeriod(e.target.value)}>
+              {genType === 'monthly' && (periods?.monthly ?? []).map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+              {genType === 'annual' && (periods?.years ?? []).map((y) => (
+                <option key={y} value={y}>{y} 年</option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {(genType === 'semester' || genType === 'custom') && (
+          <>
+            <Field label="开始日期" required>
+              <input className="input" type="date" value={genStart}
+                     onChange={(e) => setGenStart(e.target.value)} />
+            </Field>
+            <Field label="结束日期" required>
+              <input className="input" type="date" value={genEnd}
+                     onChange={(e) => setGenEnd(e.target.value)} />
+            </Field>
+            {genType === 'semester' && (periods?.semesters ?? []).length > 0 && (
+              <div className="flex gap8 wrap">
+                {(periods?.semesters ?? []).map((s) => (
+                  <button key={s.label}
+                          className={`chip ${genStart === s.start && genEnd === s.end ? 'active' : ''}`}
+                          onClick={() => { setGenStart(s.start); setGenEnd(s.end) }}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
         <p className="form-hint">
-          周期规则：月报按自然月；学期报按可配置的学年学期（默认秋季 09-01~次年 01-20、春季 02-20~07-10）；年报按自然年。
+          月报按自然月，年报按自然年；学期报和自定义报告可自由选择起止日期，学期报另有常用学期快捷选择。
         </p>
         {genErr && <div className="form-error">{genErr}</div>}
       </Modal>

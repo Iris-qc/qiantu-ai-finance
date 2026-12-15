@@ -27,6 +27,7 @@ class GoalOut(BaseModel):
     name: str
     target_cents: int
     current_cents: int
+    account_id: int | None = None
     deadline: date
     note: str | None
     created_at: object

@@ -23,7 +23,7 @@ from ..srs4_assets.assets import current_assets
 
 logger = logging.getLogger(__name__)
 
-TYPE_LABELS = {"monthly": "月度", "semester": "学期", "annual": "年度"}
+TYPE_LABELS = {"monthly": "月度", "semester": "学期", "annual": "年度", "custom": "自定义"}
 
 
 def _semester(year: int, kind: str) -> dict:
@@ -98,6 +98,10 @@ def resolve_period(report_type: str, period_start: str | None, period_end: str |
             raise ValueError("年报周期应为 YYYY，或同时给出起止日期")
         y = today.year - 1
         return date(y, 1, 1), date(y, 12, 31), f"{y}年"
+    if report_type == "custom":
+        if not (period_start and period_end):
+            raise ValueError("自定义报告需选择起止日期")
+        return _explicit_range(period_start, period_end)
     raise ValueError("未知报告类型")
 
 

@@ -48,6 +48,6 @@ def sync_allowance_notification(db: Session, user_id: int, profile: Profile | No
         db, user_id,
         kind="allowance", level="info", dedup_key=key,
         title="今天该记生活费收入了",
-        content=(f"按你的设置，本月生活费为 {cents_to_yuan(profile.allowance_cents)} 元。"
-                 "在账单页点「生活费到账」可一键预填，确认后才会计入资产和账单。"),
+        content=(f"本月生活费 {cents_to_yuan(profile.allowance_cents)} 元，"
+                 "点「去记账」一键预填，确认后计入资产和账单。"),
     )

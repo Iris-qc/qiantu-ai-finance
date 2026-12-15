@@ -30,6 +30,31 @@ export interface ProfileOut {
 }
 
 export type BillType = 'income' | 'expense' | 'adjustment'
+export type ReportType = 'monthly' | 'semester' | 'annual' | 'custom'
+
+export type AccountKind = 'cash' | 'bank' | 'alipay' | 'wechat' | 'savings' | 'other'
+export interface AccountOut {
+  id: number
+  name: string
+  kind: AccountKind
+  initial_cents: number
+  balance_cents: number
+  target_cents: number | null
+  deadline: string | null
+  note: string | null
+  sort_order: number
+  is_default: boolean
+}
+export interface TransferOut {
+  id: number
+  from_account_id: number
+  to_account_id: number
+  from_name: string
+  to_name: string
+  amount_cents: number
+  occurred_at: string
+  note: string | null
+}
 
 export interface CategoryOut {
   id: number
@@ -44,6 +69,8 @@ export interface BillOut {
   amount_cents: number
   category_id: number | null
   category_name: string
+  account_id?: number | null
+  account_name?: string | null
   occurred_at: string
   note: string | null
   source: string
@@ -129,6 +156,7 @@ export interface GoalOut {
   name: string
   target_cents: number
   current_cents: number
+  account_id?: number | null
   deadline: string
   note: string | null
   created_at: string
@@ -214,6 +242,7 @@ export interface DraftItem {
   amount_cents: number
   category_id: number | null
   category_name: string
+  account_id?: number | null
   occurred_at: string | null
   note: string | null
   merchant?: string | null

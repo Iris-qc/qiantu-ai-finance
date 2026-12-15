@@ -27,6 +27,9 @@ class Bill(Base):
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
     )
     category_name: Mapped[str] = mapped_column(String(12), nullable=False)  # 分类名称快照
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
     note: Mapped[str | None] = mapped_column(String(200))
     source: Mapped[str] = mapped_column(String(10), default="manual", nullable=False)  # manual|nlp|voice|ocr

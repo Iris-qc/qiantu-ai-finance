@@ -153,11 +153,23 @@ def confirm_drafts(body: DraftConfirmIn, user: User = Depends(get_current_user),
                         "部分草稿字段不合法，已拒绝全部保存（不会写入任何账单）",
                         422, fields={"items": errors})
 
+    from ...models import Account
+    default_account = db.execute(
+        select(Account).where(Account.user_id == user.id, Account.is_default.is_(True))
+    ).scalars().first()
     created_ids = []
     for item in body.items:
+        account_id = item.account_id
+        if account_id is not None:
+            acc = db.get(Account, account_id)
+            if acc is None or acc.user_id != user.id:
+                raise biz_error("ACCOUNT_NOT_FOUND", "账户不存在")
+        elif default_account is not None:
+            account_id = default_account.id
         bill = Bill(
             user_id=user.id, bill_type=item.bill_type, amount_cents=item.amount_cents,
             category_id=item.category_id, category_name=item.category_name,
+            account_id=account_id,
             occurred_at=timeutil.as_app_tz(item.occurred_at) if item.occurred_at else timeutil.now(),
             note=item.note, source=body.source,
         )
@@ -165,6 +177,12 @@ def confirm_drafts(body: DraftConfirmIn, user: User = Depends(get_current_user),
         db.flush()
         budgets.sync_budget_for_month(db, user.id, timeutil.local_date(bill.occurred_at))
         anomalies.evaluate_bill(db, bill)
+        if account_id is not None:
+            from ...models import Goal
+            from ...services.srs4_assets.account_service import account_balances
+            bal = account_balances(db, user.id)
+            for g in db.execute(select(Goal).where(Goal.account_id == account_id)).scalars().all():
+                g.current_cents = max(0, bal.get(account_id, 0))
         created_ids.append(bill.id)
     db.commit()
     return DraftConfirmOut(created=created_ids)

@@ -10,6 +10,7 @@ class DraftItem(BaseModel):
     amount_cents: int = Field(gt=0, description="金额（分）")
     category_id: int | None = None
     category_name: str = Field(min_length=1, max_length=12)
+    account_id: int | None = Field(default=None, description="账户 ID，留空归到默认账户")
     occurred_at: datetime | None = None
     note: str | None = Field(default=None, max_length=200)
     merchant: str | None = Field(default=None, max_length=50, description="识别出的商家（可并入备注）")

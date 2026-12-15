@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class ReportGenerateIn(BaseModel):
-    report_type: str = Field(pattern="^(monthly|semester|annual)$")
+    report_type: str = Field(pattern="^(monthly|semester|annual|custom)$")
     period_start: str | None = Field(default=None, description="YYYY-MM-DD；monthly 可给 YYYY-MM")
     period_end: str | None = None
 

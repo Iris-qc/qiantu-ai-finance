@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { goalApi } from '../../api/endpoints'
-import type { GoalOut } from '../../api/types'
+import { accountApi, goalApi } from '../../api/endpoints'
+import type { AccountOut, GoalOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
 import { Icon } from '../../components/Icon'
@@ -37,12 +37,17 @@ export default function Goals() {
   const [formBusy, setFormBusy] = useState(false)
   const [deleting, setDeleting] = useState<GoalOut | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [accounts, setAccounts] = useState<AccountOut[]>([])
+  const [savingTo, setSavingTo] = useState<GoalOut | null>(null)
+  const [saveForm, setSaveForm] = useState({ from: '', amount: '' })
+  const [saveErr, setSaveErr] = useState('')
+  const [saveBusy, setSaveBusy] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
     setError('')
-    goalApi.list()
-      .then((r) => setGoals(r.items))
+    Promise.all([goalApi.list(), accountApi.list()])
+      .then(([r, acc]) => { setGoals(r.items); setAccounts(acc) })
       .catch((e) => setError(e instanceof Error ? e.message : '加载目标失败'))
       .finally(() => setLoading(false))
   }, [])
@@ -96,6 +101,39 @@ export default function Goals() {
       setFormErr(isApiError(err) ? err.message : '保存失败，请稍后重试')
     } finally {
       setFormBusy(false)
+    }
+  }
+
+  function openSaving(g: GoalOut) {
+    setSavingTo(g)
+    setSaveErr('')
+    const source = accounts.find((a) => !a.is_default && a.kind !== 'savings') ?? accounts.find((a) => a.is_default)
+    setSaveForm({ from: source ? String(source.id) : '', amount: '' })
+  }
+
+  async function doSaving() {
+    if (!savingTo) return
+    setSaveErr('')
+    if (!savingTo.account_id) { setSaveErr('该目标没有关联储蓄账户'); return }
+    const from = Number(saveForm.from)
+    const amount = yuanToCents(saveForm.amount)
+    if (!from || from === savingTo.account_id) { setSaveErr('请选择转出账户'); return }
+    if (amount === null || amount <= 0) { setSaveErr('请输入正确的金额'); return }
+    setSaveBusy(true)
+    try {
+      await accountApi.transfer({
+        from_account_id: from,
+        to_account_id: savingTo.account_id,
+        amount_cents: amount,
+        note: `存入储蓄目标「${savingTo.name}」`,
+      })
+      setSavingTo(null)
+      toast('已存入目标', 'success')
+      load()
+    } catch (err) {
+      setSaveErr(isApiError(err) ? err.message : '存入失败')
+    } finally {
+      setSaveBusy(false)
     }
   }
 
@@ -163,6 +201,9 @@ export default function Goals() {
                 </div>
                 {g.note && <p className="small muted mt8">备注：{g.note}</p>}
                 <div className="flex gap8 mt16" style={{ justifyContent: 'flex-end' }}>
+                  <button className="btn btn-outline btn-sm" onClick={() => openSaving(g)}>
+                    <Icon name="piggy-bank" size={13} />存钱
+                  </button>
                   <button className="btn-inline" onClick={() => openEdit(g)}>
                     <Icon name="edit" size={13} />编辑
                   </button>
@@ -205,6 +246,33 @@ export default function Goals() {
                  onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
         {formErr && <div className="form-error">{formErr}</div>}
+      </Modal>
+
+      <Modal open={!!savingTo} title={savingTo ? `存入「${savingTo.name}」` : '存入目标'}
+        onClose={() => setSavingTo(null)}
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setSavingTo(null)} disabled={saveBusy}>取消</button>
+            <button className="btn btn-primary" onClick={() => void doSaving()} disabled={saveBusy}>
+              {saveBusy ? '处理中…' : '确认存入'}
+            </button>
+          </>
+        }>
+        <Field label="从哪个账户转出" required>
+          <select className="select" value={saveForm.from}
+                  onChange={(e) => setSaveForm({ ...saveForm, from: e.target.value })}>
+            <option value="">请选择</option>
+            {accounts.filter((a) => a.id !== savingTo?.account_id).map((a) => (
+              <option key={a.id} value={a.id}>{a.name}（¥{centsToYuan(a.balance_cents)}）</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="金额（元）" required>
+          <input className="input" inputMode="decimal" value={saveForm.amount}
+                 onChange={(e) => setSaveForm({ ...saveForm, amount: sanitizeYuanInput(e.target.value) })}
+                 placeholder="例如 200" />
+        </Field>
+        {saveErr && <div className="form-error">{saveErr}</div>}
       </Modal>
 
       <ConfirmDialog

@@ -9,6 +9,8 @@ from .srs1_identity.profile import Profile
 from .srs1_identity.password_reset import PasswordResetCode
 from .srs2_3_bookkeeping.bill import Bill
 from .srs2_3_bookkeeping.category import Category
+from .srs4_assets.account import Account
+from .srs4_assets.transfer import Transfer
 from .srs5_budget.budget import Budget
 from .srs6_reports.report import Report
 from .srs7_ai.chat import AiChatMessage, AiChatSession
@@ -36,6 +38,8 @@ __all__ = [
     "PasswordResetCode",
     "Bill",
     "Category",
+    "Account",
+    "Transfer",
     "Budget",
     "Report",
     "AiChatSession",

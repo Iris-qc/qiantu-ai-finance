@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { analyticsApi, billApi, budgetApi, notificationApi } from '../../api/endpoints'
-import type { BudgetOverviewOut, ProfileOut, SummaryOut } from '../../api/types'
+import { accountApi, analyticsApi, billApi, budgetApi, notificationApi } from '../../api/endpoints'
+import type { AccountKind, AccountOut, BudgetOverviewOut, ProfileOut, SummaryOut, TransferOut } from '../../api/types'
+import type { IconName } from '../../components/Icon'
 import { useProfile } from '../../auth/ProfileContext'
-import { Card, DirectionMoney, Empty, ErrorBox, Loading, Money, ProgressBar, Stat } from '../../components/ui'
+import { Card, DirectionMoney, Empty, ErrorBox, Field, Loading, Modal, Money, ProgressBar, Stat } from '../../components/ui'
 import { Icon, billIcon } from '../../components/Icon'
-import { centsToYuan, formatDateTime, thisMonth, todayStr } from '../../utils/money'
+import { centsToYuan, formatDateTime, thisMonth, todayStr, yuanToCents } from '../../utils/money'
 import { monthLabel } from '../../utils/date'
 
 export default function Dashboard() {
@@ -17,6 +18,14 @@ export default function Dashboard() {
   const [recent, setRecent] = useState<Awaited<ReturnType<typeof billApi.list>> | null>(null)
   const [unread, setUnread] = useState(0)
   const [listErr, setListErr] = useState('')
+  const [accounts, setAccounts] = useState<AccountOut[]>([])
+  const [transfers, setTransfers] = useState<TransferOut[]>([])
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [acctForm, setAcctForm] = useState({ name: '', kind: 'cash' as AccountKind, initial: '', target: '', deadline: '' })
+  const [transferForm, setTransferForm] = useState({ from: '', to: '', amount: '', note: '' })
+  const [acctErr, setAcctErr] = useState('')
+  const [acctBusy, setAcctBusy] = useState(false)
 
   useEffect(() => {
     const month = thisMonth()
@@ -28,13 +37,17 @@ export default function Dashboard() {
         budgetApi.overview(month),
         billApi.list({ page: 1, page_size: 5 }),
         notificationApi.list(),
+        accountApi.list(),
+        accountApi.transfers(),
       ])
-        .then(([s, b, r, n]) => {
+        .then(([s, b, r, n, acc, tr]) => {
           if (cancelled) return
           setSummary(s)
           setBudget(b)
           setRecent(r)
           setUnread(n.unread_count)
+          setAccounts(acc)
+          setTransfers(tr)
           setListErr('')
         })
         .catch((e) => { if (!cancelled) setListErr(e instanceof Error ? e.message : '加载失败') })
@@ -47,6 +60,72 @@ export default function Dashboard() {
       window.removeEventListener('csaifm:data-changed', load)
     }
   }, [])
+
+  const KIND_LABEL: Record<AccountKind, string> = {
+    cash: '现金', bank: '银行卡', alipay: '支付宝', wechat: '微信', savings: '储蓄目标', other: '其他',
+  }
+  const KIND_ICON: Record<AccountKind, IconName> = {
+    cash: 'coins', bank: 'credit-card', alipay: 'wallet', wechat: 'message-circle', savings: 'piggy-bank', other: 'wallet',
+  }
+  const groups: { kind: AccountKind; label: string; items: AccountOut[] }[] = (
+    ['cash', 'bank', 'alipay', 'wechat', 'savings', 'other'] as AccountKind[]
+  ).map((kind) => ({ kind, label: KIND_LABEL[kind], items: accounts.filter((a) => a.kind === kind) }))
+    .filter((g) => g.items.length > 0)
+
+  function reloadAccounts() {
+    Promise.all([accountApi.list(), accountApi.transfers()])
+      .then(([acc, tr]) => { setAccounts(acc); setTransfers(tr) })
+      .catch(() => undefined)
+  }
+
+  async function saveAccount() {
+    setAcctErr('')
+    if (!acctForm.name.trim()) { setAcctErr('请输入账户名称'); return }
+    const initial = yuanToCents(acctForm.initial)
+    if (initial === null || initial < 0) { setAcctErr('初始余额格式不正确'); return }
+    setAcctBusy(true)
+    try {
+      await accountApi.create({
+        name: acctForm.name.trim(),
+        kind: acctForm.kind,
+        initial_cents: initial,
+        target_cents: acctForm.kind === 'savings' && acctForm.target ? yuanToCents(acctForm.target) : null,
+        deadline: acctForm.kind === 'savings' && acctForm.deadline ? acctForm.deadline : null,
+      })
+      setAccountOpen(false)
+      setAcctForm({ name: '', kind: 'cash', initial: '', target: '', deadline: '' })
+      reloadAccounts()
+    } catch (e) { setAcctErr(e instanceof Error ? e.message : '添加失败') }
+    finally { setAcctBusy(false) }
+  }
+
+  async function doTransfer() {
+    setAcctErr('')
+    const from = Number(transferForm.from)
+    const to = Number(transferForm.to)
+    const amount = yuanToCents(transferForm.amount)
+    if (!from || !to || from === to) { setAcctErr('请选择转出和转入账户'); return }
+    if (amount === null || amount <= 0) { setAcctErr('请输入正确的金额'); return }
+    setAcctBusy(true)
+    try {
+      await accountApi.transfer({ from_account_id: from, to_account_id: to, amount_cents: amount, note: transferForm.note || undefined })
+      setTransferOpen(false)
+      setTransferForm({ from: '', to: '', amount: '', note: '' })
+      reloadAccounts()
+    } catch (e) { setAcctErr(e instanceof Error ? e.message : '转账失败') }
+    finally { setAcctBusy(false) }
+  }
+
+  async function removeAccount(a: AccountOut) {
+    if (a.is_default) return
+    if (!window.confirm(`确定删除账户「${a.name}」吗？该账户下的账单会保留但不再归属账户。`)) return
+    try {
+      await accountApi.remove(a.id)
+      reloadAccounts()
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : '删除失败')
+    }
+  }
 
   if (loading) return <Loading />
   if (error) return <ErrorBox text={error} onRetry={() => void refresh()} />
@@ -97,6 +176,65 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {/* 资产构成 */}
+      <Card
+        title="资产构成"
+        icon="wallet"
+        extra={
+          <div className="flex gap8">
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => { setAcctErr(''); setTransferOpen(true) }}>
+              <Icon name="repeat" size={13} />转账
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setAcctErr(''); setAccountOpen(true) }}>
+              <Icon name="plus" size={13} />加账户
+            </button>
+          </div>
+        }
+      >
+        {groups.length === 0 ? (
+          <Empty text="还没有资产账户，点「加账户」创建现金、银行卡等账户" />
+        ) : (
+          <div className="asset-groups">
+            {groups.map((g) => (
+              <div key={g.kind} className="asset-group">
+                <div className="asset-group-head">
+                  <span><Icon name={KIND_ICON[g.kind]} size={14} />{g.label}</span>
+                  <span className="strong">¥{centsToYuan(g.items.reduce((s, a) => s + a.balance_cents, 0))}</span>
+                </div>
+                {g.items.map((a) => (
+                  <div key={a.id} className="asset-account-row">
+                    <span className="asset-account-name">
+                      {a.name}
+                      {a.is_default && <span className="badge badge-muted small" style={{ marginLeft: 6 }}>默认</span>}
+                    </span>
+                    <span className="asset-account-balance">¥{centsToYuan(a.balance_cents)}</span>
+                    {a.kind === 'savings' && a.target_cents != null && a.target_cents > 0 && (
+                      <span className="small muted">目标 ¥{centsToYuan(a.target_cents)}</span>
+                    )}
+                    {!a.is_default && (
+                      <button type="button" className="btn-inline danger" onClick={() => void removeAccount(a)}>
+                        <Icon name="trash" size={12} />删
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {transfers.length > 0 && (
+          <div className="asset-transfer-log">
+            <div className="small muted mb8">最近转账</div>
+            {transfers.slice(0, 5).map((t) => (
+              <div key={t.id} className="asset-transfer-row">
+                <span>{t.from_name} → {t.to_name}</span>
+                <span>¥{centsToYuan(t.amount_cents)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
       {unread > 0 && (
         <button type="button" className="notice-banner" onClick={() => navigate('/notifications')}>
           <Icon name="bell" size={17} />
@@ -132,7 +270,7 @@ export default function Dashboard() {
           <span className="quick-icon"><Icon name="file-text" size={19} /></span>
           <span>
             <strong>生成报告</strong>
-            <small>月度 / 学期 / 年报</small>
+            <small>月度 / 学期 / 自定义</small>
           </span>
         </button>
       </div>
@@ -225,6 +363,83 @@ export default function Dashboard() {
           </div>
         )}
       </Card>
+
+      {/* 添加账户 */}
+      <Modal open={accountOpen} title="添加资产账户" onClose={() => setAccountOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setAccountOpen(false)} disabled={acctBusy}>取消</button>
+            <button type="button" className="btn btn-primary" onClick={() => void saveAccount()} disabled={acctBusy}>
+              {acctBusy ? '保存中…' : '添加'}
+            </button>
+          </>
+        }>
+        <Field label="账户类型" required>
+          <select className="select" value={acctForm.kind}
+                  onChange={(e) => setAcctForm({ ...acctForm, kind: e.target.value as AccountKind })}>
+            {(Object.keys(KIND_LABEL) as AccountKind[]).map((k) => (
+              <option key={k} value={k}>{KIND_LABEL[k]}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="账户名称" required>
+          <input className="input" value={acctForm.name} maxLength={40}
+                 onChange={(e) => setAcctForm({ ...acctForm, name: e.target.value })}
+                 placeholder={acctForm.kind === 'savings' ? '例如 换新手机' : '例如 招行借记卡'} />
+        </Field>
+        <Field label="当前余额（元）">
+          <input className="input" inputMode="decimal" value={acctForm.initial}
+                 onChange={(e) => setAcctForm({ ...acctForm, initial: e.target.value })} placeholder="0.00" />
+        </Field>
+        {acctForm.kind === 'savings' && (
+          <>
+            <Field label="目标金额（元）">
+              <input className="input" inputMode="decimal" value={acctForm.target}
+                     onChange={(e) => setAcctForm({ ...acctForm, target: e.target.value })} placeholder="例如 3000" />
+            </Field>
+            <Field label="截止日期">
+              <input className="input" type="date" value={acctForm.deadline}
+                     onChange={(e) => setAcctForm({ ...acctForm, deadline: e.target.value })} />
+            </Field>
+          </>
+        )}
+        {acctErr && <div className="form-error">{acctErr}</div>}
+      </Modal>
+
+      {/* 转账 */}
+      <Modal open={transferOpen} title="账户间转账" onClose={() => setTransferOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setTransferOpen(false)} disabled={acctBusy}>取消</button>
+            <button type="button" className="btn btn-primary" onClick={() => void doTransfer()} disabled={acctBusy}>
+              {acctBusy ? '处理中…' : '确认转账'}
+            </button>
+          </>
+        }>
+        <Field label="转出账户" required>
+          <select className="select" value={transferForm.from}
+                  onChange={(e) => setTransferForm({ ...transferForm, from: e.target.value })}>
+            <option value="">请选择</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}（¥{centsToYuan(a.balance_cents)}）</option>)}
+          </select>
+        </Field>
+        <Field label="转入账户" required>
+          <select className="select" value={transferForm.to}
+                  onChange={(e) => setTransferForm({ ...transferForm, to: e.target.value })}>
+            <option value="">请选择</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+        <Field label="金额（元）" required>
+          <input className="input" inputMode="decimal" value={transferForm.amount}
+                 onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })} placeholder="例如 200" />
+        </Field>
+        <Field label="备注（选填）">
+          <input className="input" value={transferForm.note} maxLength={200}
+                 onChange={(e) => setTransferForm({ ...transferForm, note: e.target.value })} placeholder="例如 存入目标" />
+        </Field>
+        {acctErr && <div className="form-error">{acctErr}</div>}
+      </Modal>
     </div>
   )
 }

@@ -214,12 +214,12 @@ def test_allowance_clears_legacy_monthly_keys(client, db_session):
         "allowance_day": 16,
     }, headers=h)
 
-    # 用旧版去重键先造一条
+    # 用旧版去重键先造一条（旧版固定键，新版应清理）
     from app.models import User
     from sqlalchemy import select
     u = db_session.execute(select(User).where(User.username == "allowance_legacy")).scalar_one()
     upsert_notification(db_session, u.id, kind="allowance", level="info",
-                        dedup_key=f"allowance:user{u.id}:2026-06",
+                        dedup_key=f"allowance:user{u.id}",
                         title="旧提醒", content="旧内容")
     db_session.commit()
 
@@ -230,3 +230,52 @@ def test_allowance_clears_legacy_monthly_keys(client, db_session):
     data = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()
     assert data["total"] == 1
     assert "旧提醒" not in {n["title"] for n in data["items"]}
+
+
+def test_allowance_old_record_does_not_block_new_cycle(client):
+    """月初旧周期记过账，发放日改到月末后临近新发放日仍应重新提醒。"""
+    from datetime import datetime
+    from unittest.mock import patch
+
+    from app.core import timeutil
+    from app.services.srs9_alerts import allowance as allowance_svc
+
+    token = register(client, username="allowance_new_cycle")["access_token"]
+    h = auth_header(token)
+    client.put("/api/profile/init", json={
+        "initial_assets_cents": 100000,
+        "allowance_cents": 200000,
+        "allowance_day": 1,
+    }, headers=h)
+
+    def items():
+        return client.get("/api/notifications", params={"kind": "allowance"},
+                          headers=h).json()["items"]
+
+    # 场景：某月 1 号发放，用户已记当月生活费（构成旧周期记录）
+    cats = client.get("/api/categories", headers=h).json()
+    cat = next(c for c in cats if c["kind"] == "income" and c["name"] == "生活费")
+    make_bill(client, token, bill_type="income", amount_cents=200000,
+              category_id=cat["id"], occurred_at="2026-06-01T10:00:00+08:00")
+
+    # 把发放日从 1 号改到 30 号；当前时间仍是 6 月，1 号那笔账落在窗口(27 号)之前
+    fake_now = datetime(2026, 6, 2, 12, 0, tzinfo=timeutil.app_tz())
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        r = client.put("/api/profile", json={"allowance_cents": 200000,
+                                             "allowance_day": 30}, headers=h)
+    assert r.status_code == 200
+
+    # 临近 30 号（27 号起进入窗口）：应重新出现提醒，内容含新发放日 30
+    near = datetime(2026, 6, 27, 12, 0, tzinfo=timeutil.app_tz())
+    with patch.object(allowance_svc, "now", return_value=near):
+        client.get("/api/profile", headers=h)
+    got = items()
+    assert len(got) >= 1
+    assert "30" in got[0]["content"]
+
+    # 新周期（27 号之后）记了生活费：提醒撤销
+    make_bill(client, token, bill_type="income", amount_cents=200000,
+              category_id=cat["id"], occurred_at="2026-06-28T10:00:00+08:00")
+    with patch.object(allowance_svc, "now", return_value=near):
+        client.get("/api/profile", headers=h)
+    assert items() == []

@@ -3,12 +3,17 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-KINDS = ("cash", "bank", "alipay", "wechat", "savings", "other")
+KINDS = (
+    "cash", "credit_card", "debit_card", "fund", "stock", "investment",
+    "virtual", "liability", "receivable", "savings", "other",
+    "bank", "alipay", "wechat",  # 旧数据兼容，界面不再提供
+)
+KIND_PATTERN = "^(" + "|".join(KINDS) + ")$"
 
 
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    kind: str = Field(pattern="^(cash|bank|alipay|wechat|savings|other)$")
+    kind: str = Field(pattern=KIND_PATTERN)
     initial_cents: int = Field(default=0, ge=0)
     target_cents: int | None = Field(default=None, ge=0)
     deadline: date | None = None
@@ -22,7 +27,7 @@ class AccountIn(BaseModel):
 
 class AccountUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=40)
-    kind: str | None = Field(default=None, pattern="^(cash|bank|alipay|wechat|savings|other)$")
+    kind: str | None = Field(default=None, pattern=KIND_PATTERN)
     initial_cents: int | None = Field(default=None, ge=0)
     target_cents: int | None = Field(default=None, ge=0)
     deadline: date | None = None

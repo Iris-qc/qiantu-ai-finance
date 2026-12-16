@@ -32,7 +32,7 @@ export interface ProfileOut {
 export type BillType = 'income' | 'expense' | 'adjustment'
 export type ReportType = 'monthly' | 'semester' | 'annual' | 'custom'
 
-export type AccountKind = 'cash' | 'bank' | 'alipay' | 'wechat' | 'savings' | 'other'
+export type AccountKind = 'cash' | 'credit_card' | 'debit_card' | 'fund' | 'stock' | 'investment' | 'virtual' | 'liability' | 'receivable' | 'savings' | 'other' | 'bank' | 'alipay' | 'wechat'
 export interface AccountOut {
   id: number
   name: string

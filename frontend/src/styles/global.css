@@ -2835,3 +2835,79 @@ a:focus:not(:focus-visible) { outline: none; }
   padding: 5px 0; font-size: 12px; color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
+
+/* 首页资产账户入口（单条） */
+.asset-entry {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; text-align: left;
+  padding: 12px 14px; margin-bottom: 16px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; cursor: pointer;
+  color: var(--text);
+}
+.asset-entry:active { background: var(--card-2); }
+.asset-entry-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 10px;
+  background: var(--card-2); color: var(--primary); flex-shrink: 0;
+}
+.asset-entry-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.asset-entry-info strong { font-size: 14px; font-weight: 650; }
+.asset-entry-info small { font-size: 11.5px; color: var(--text-2); }
+.asset-entry > svg { color: var(--text-2); flex-shrink: 0; }
+
+/* 账户类型选择网格 */
+.kind-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+.kind-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; min-height: 70px; padding: 8px 4px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--card); color: var(--text-2);
+  font-size: 12px; cursor: pointer;
+}
+.kind-option svg { color: var(--primary); }
+.kind-option.active {
+  border-color: var(--primary); background: var(--card-2);
+  color: var(--text); font-weight: 600;
+}
+.kind-option:active { background: var(--card-2); }
+
+/* 账户列表（一条一行，点开看明细） */
+.acct-list { display: flex; flex-direction: column; }
+.acct-item { border-top: 1px solid var(--border); }
+.acct-item:first-child { border-top: none; }
+.acct-item.open { background: var(--card-2); }
+.acct-item-main {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; text-align: left; padding: 12px 4px;
+  background: none; border: none; cursor: pointer; color: var(--text);
+}
+.acct-item-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 10px;
+  background: var(--card-2); color: var(--primary); flex-shrink: 0;
+}
+.acct-item-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.acct-item-name { font-size: 13.5px; font-weight: 650; }
+.acct-item-kind { font-size: 11.5px; color: var(--text-2); }
+.acct-item-balance { font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.acct-item-main > svg { color: var(--text-2); flex-shrink: 0; }
+.acct-item-detail {
+  padding: 4px 4px 12px 53px;
+  font-size: 12.5px;
+}
+.acct-detail-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 5px 0; border-bottom: 1px dashed var(--border);
+}
+.acct-detail-row > span:first-child { color: var(--text-2); }
+.acct-detail-row > span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+.acct-detail-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.account-hero .flex { flex-wrap: wrap; }
+
+@media (max-width: 480px) {
+  .kind-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .acct-item-detail { padding-left: 12px; }
+}

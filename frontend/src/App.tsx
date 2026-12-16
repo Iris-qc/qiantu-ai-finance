@@ -11,6 +11,7 @@ import Register from './pages/srs1_identity/Register'
 import ForgotPassword from './pages/srs1_identity/ForgotPassword'
 import Onboarding from './pages/srs1_identity/Onboarding'
 import Dashboard from './pages/srs4_assets/Dashboard'
+import Accounts from './pages/srs4_assets/Accounts'
 import Bills from './pages/srs2_3_bookkeeping/Bills'
 import Budgets from './pages/srs5_budget/Budgets'
 import Analytics from './pages/srs6_reports/Analytics'
@@ -57,6 +58,7 @@ export default function App() {
                 <Route element={<RequireProfile />}>
                   <Route element={<Layout />}>
                     <Route path="/" element={<Dashboard />} />
+                    <Route path="/accounts" element={<Accounts />} />
                     <Route path="/bills" element={<Bills />} />
                     <Route path="/budgets" element={<Budgets />} />
                     <Route path="/analytics" element={<Analytics />} />

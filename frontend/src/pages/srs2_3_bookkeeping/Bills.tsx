@@ -84,7 +84,17 @@ export default function Bills() {
   useEffect(() => { load() }, [load])
   useEffect(() => {
     // 首页/快捷入口 ?new=1 直接打开记账弹窗；提醒入口 ?allowance=1 预填生活费
-    if (params.get('allowance')) {
+    const billParam = params.get('bill')
+    if (billParam) {
+      // 首页最近账单点开详情：优先从已加载列表取，取不到再按 id 请求
+      const found = data?.items.find((b) => b.id === Number(billParam))
+      if (found) {
+        setViewing(found)
+      } else {
+        billApi.get(Number(billParam)).then(setViewing).catch(() => undefined)
+      }
+      setParams({}, { replace: true })
+    } else if (params.get('allowance')) {
       openAllowance()
       setParams({}, { replace: true })
     } else if (params.get('new')) {
@@ -95,10 +105,11 @@ export default function Bills() {
   }, [params])
 
   useEffect(() => {
-    // 首页「AI 智能记账」入口带 #ai-bookkeeping，滚到该板块
-    if (location.hash === '#ai-bookkeeping') {
+    // 锚点滚动：#ai-bookkeeping 到 AI 记账板块，#bill-list 到账单列表
+    const hash = location.hash
+    if (hash === '#ai-bookkeeping' || hash === '#bill-list') {
       const t = setTimeout(() => {
-        document.getElementById('ai-bookkeeping')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         // 清掉锚点，避免刷新或再次进入时重复滚动
         window.history.replaceState(null, '', window.location.pathname + window.location.search)
       }, 120)
@@ -310,6 +321,7 @@ export default function Bills() {
       </div>
 
       {/* 列表 */}
+      <div id="bill-list">
       <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">
         {loading ? <Loading /> : error ? <ErrorBox text={error} onRetry={load} /> :
           !data || data.items.length === 0 ? (
@@ -405,6 +417,7 @@ export default function Bills() {
             </>
           )}
       </Card>
+      </div>
 
       {/* 记账/编辑弹窗 */}
       <Modal open={formOpen} title={editing ? '编辑账单' : '记一笔'} onClose={() => setFormOpen(false)}

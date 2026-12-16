@@ -50,6 +50,7 @@ export default function Bills() {
   const [page, setPage] = useState(1)
 
   const [formOpen, setFormOpen] = useState(false)
+  const [allowancePending, setAllowancePending] = useState(false)
   const [editing, setEditing] = useState<BillOut | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [formErr, setFormErr] = useState('')
@@ -82,6 +83,16 @@ export default function Bills() {
 
   useEffect(() => { loadCategories() }, [loadCategories])
   useEffect(() => { load() }, [load])
+
+  // 生活费提醒「去记账」：等分类加载完成后再预填，确保分类自动选中「生活费」
+  useEffect(() => {
+    if (allowancePending && categories.length > 0) {
+      setAllowancePending(false)
+      openAllowance()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowancePending, categories])
+
   useEffect(() => {
     // 首页/快捷入口 ?new=1 直接打开记账弹窗；提醒入口 ?allowance=1 预填生活费
     const billParam = params.get('bill')
@@ -95,7 +106,8 @@ export default function Bills() {
       }
       setParams({}, { replace: true })
     } else if (params.get('allowance')) {
-      openAllowance()
+      // 分类与档案是异步加载的：等它们就绪后再预填，否则分类/金额会是空的
+      setAllowancePending(true)
       setParams({}, { replace: true })
     } else if (params.get('new')) {
       openCreate()

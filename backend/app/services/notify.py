@@ -8,6 +8,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..core import timeutil
 from ..models import Notification
 
 NOTIFICATION_KINDS = {"budget", "anomaly", "goal", "allowance"}
@@ -35,7 +36,13 @@ def upsert_notification(
     title: str,
     content: str,
     bill_id: int | None = None,
+    as_read: bool = False,
 ) -> Notification:
+    """写入/更新提醒。
+
+    as_read=True 时把该提醒标记为已读（不占未读数），用于"状态提示"类提醒，
+    例如生活费已记账：提醒保留展示，但不再以红点催促。
+    """
     _validate(kind, level, dedup_key)
     n = db.execute(
         select(Notification).where(
@@ -46,6 +53,7 @@ def upsert_notification(
         n = Notification(
             user_id=user_id, kind=kind, level=level, dedup_key=dedup_key,
             title=title, content=content, bill_id=bill_id,
+            read_at=timeutil.now() if as_read else None,
         )
         db.add(n)
     else:
@@ -54,7 +62,10 @@ def upsert_notification(
         n.title = title
         n.content = content
         n.bill_id = bill_id
-        if changed:
+        if as_read:
+            if n.read_at is None:
+                n.read_at = timeutil.now()
+        elif changed:
             n.read_at = None  # 仅内容/级别变化时重新变为未读
     db.flush()
     return n

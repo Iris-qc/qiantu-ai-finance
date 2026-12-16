@@ -130,12 +130,20 @@ export default function Notifications() {
                       <div className="bill-sub">{formatDateTime(n.created_at)}</div>
                     </div>
                     <div className="bill-actions">
-                      {n.kind === 'allowance' && (
+                      {n.kind === 'allowance' && !n.title.includes('已记账') && (
                         <button className="btn btn-outline btn-sm" onClick={() => {
                           void markRead(n.id)
                           navigate('/bills?allowance=1')
                         }}>
                           <Icon name="wallet" size={13} />去记账
+                        </button>
+                      )}
+                      {n.kind === 'allowance' && n.title.includes('已记账') && n.bill_id && (
+                        <button className="btn btn-outline btn-sm" onClick={() => {
+                          void markRead(n.id)
+                          navigate(`/bills?bill=${n.bill_id}#bill-list`)
+                        }}>
+                          <Icon name="receipt" size={13} />查看账单
                         </button>
                       )}
                       {unread ? (

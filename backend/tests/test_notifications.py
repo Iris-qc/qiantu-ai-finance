@@ -75,7 +75,7 @@ def test_notification_service_rejects_illegal_fields(db_session):
 
 
 def test_allowance_reminder_on_payday(client):
-    """发放日当天未记生活费 → 生成提醒；记了当月生活费 → 提醒撤销。"""
+    """发放日当天未记生活费 → 生成未读提醒；记了当月生活费 → 提醒保留并标记已记账已读。"""
     from unittest.mock import patch
 
     from app.core import timeutil
@@ -104,7 +104,11 @@ def test_allowance_reminder_on_payday(client):
         make_bill(client, token, bill_type="income", amount_cents=200000,
                   category_id=cat["id"])
         rest = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()["items"]
-        assert rest == []
+        # 提醒常驻：记账后变"已记账"，标记已读（不占未读），并指向该笔账单
+        assert len(rest) == 1
+        assert "已记账" in rest[0]["title"]
+        assert rest[0]["read_at"] is not None
+        assert rest[0]["bill_id"] is not None
 
 
 def test_allowance_window_starts_early_and_survives_payday(client):
@@ -148,12 +152,15 @@ def test_allowance_window_starts_early_and_survives_payday(client):
         client.get("/api/profile", headers=h)
     assert len(items()) == 1
 
-    # 记了本月生活费：提醒撤销
+    # 记了本月生活费：提醒保留并标记已记账已读
     cats = client.get("/api/categories", headers=h).json()
     cat = next(c for c in cats if c["kind"] == "income" and c["name"] == "生活费")
     make_bill(client, token, bill_type="income", amount_cents=200000,
               category_id=cat["id"], occurred_at="2026-06-16T10:00:00+08:00")
-    assert items() == []
+    got = items()
+    assert len(got) == 1
+    assert "已记账" in got[0]["title"]
+    assert got[0]["read_at"] is not None
 
 
 def test_allowance_day_change_recomputes_immediately(client):
@@ -273,9 +280,12 @@ def test_allowance_old_record_does_not_block_new_cycle(client):
     assert len(got) >= 1
     assert "30" in got[0]["content"]
 
-    # 新周期（27 号之后）记了生活费：提醒撤销
+    # 新周期（27 号之后）记了生活费：提醒保留并标记已记账已读
     make_bill(client, token, bill_type="income", amount_cents=200000,
               category_id=cat["id"], occurred_at="2026-06-28T10:00:00+08:00")
     with patch.object(allowance_svc, "now", return_value=near):
         client.get("/api/profile", headers=h)
-    assert items() == []
+    got = items()
+    assert len(got) == 1
+    assert "已记账" in got[0]["title"]
+    assert got[0]["read_at"] is not None

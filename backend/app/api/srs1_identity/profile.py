@@ -49,7 +49,7 @@ def _to_out(db: Session, user_id: int, p: Profile) -> ProfileOut:
 @router.get("", response_model=ProfileOut)
 def get_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = _get_or_create_profile(db, user.id)
-    # 发放日当天顺带同步「该记生活费」提醒（只提示，不改账）
+    # 打开首页时同步「该记生活费」提醒（只提示，不改账）
     sync_allowance_notification(db, user.id, p)
     db.commit()
     return _to_out(db, user.id, p)
@@ -86,6 +86,8 @@ def update_profile(body: ProfileUpdateIn, user: User = Depends(get_current_user)
     p = _get_or_create_profile(db, user.id)
     p.allowance_cents = body.allowance_cents
     p.allowance_day = body.allowance_day
+    # 发放日变更后立即重算提醒，不等下次打开首页
+    sync_allowance_notification(db, user.id, p)
     db.commit()
     return _to_out(db, user.id, p)
 

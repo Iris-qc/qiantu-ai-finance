@@ -1,4 +1,4 @@
-"""提醒中心：三类提醒共存、筛选、未读数与非法参数校验（D-2 联调用例）。"""
+"""提醒中心：多类提醒共存、筛选、未读数与非法参数校验（D-2 联调用例）。"""
 from datetime import date, timedelta
 
 import pytest
@@ -17,6 +17,10 @@ def test_three_kinds_coexist_and_filter(client, user1):
     month = date.today().strftime("%Y-%m")
     cats = client.get("/api/categories", headers=auth_header(token)).json()
     exp = next(c for c in cats if c["kind"] == "expense")
+    # 先记本月生活费，撤掉生活费提醒，避免干扰本用例的三类断言
+    inc = next(c for c in cats if c["kind"] == "income" and c["name"] == "生活费")
+    make_bill(client, token, bill_type="income", amount_cents=200000,
+              category_id=inc["id"])
 
     # 1) 预算提醒：预算 100 元，支出 90 元 → 接近上限
     client.put("/api/budgets", json={"month": month, "scope": "total",
@@ -101,3 +105,128 @@ def test_allowance_reminder_on_payday(client):
                   category_id=cat["id"])
         rest = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()["items"]
         assert rest == []
+
+
+def test_allowance_window_starts_early_and_survives_payday(client):
+    """发放日前3天起提醒，过了发放日未记账仍保留，记账后撤销。"""
+    from datetime import datetime
+    from unittest.mock import patch
+
+    from app.core import timeutil
+    from app.services.srs9_alerts import allowance as allowance_svc
+
+    token = register(client, username="allowance_window")["access_token"]
+    h = auth_header(token)
+    client.put("/api/profile/init", json={
+        "initial_assets_cents": 100000,
+        "allowance_cents": 200000,
+        "allowance_day": 16,
+    }, headers=h)
+
+    def fake_now(day):
+        return datetime(2026, 6, day, 12, 0, tzinfo=timeutil.app_tz())
+
+    def items():
+        return client.get("/api/notifications", params={"kind": "allowance"},
+                          headers=h).json()["items"]
+
+    # 发放日前4天：还没进窗口，不提醒
+    with patch.object(allowance_svc, "now", return_value=fake_now(12)):
+        client.get("/api/profile", headers=h)
+    assert items() == []
+
+    # 发放日前3天：进入窗口，生成提醒
+    with patch.object(allowance_svc, "now", return_value=fake_now(13)):
+        client.get("/api/profile", headers=h)
+    got = items()
+    assert len(got) == 1
+    assert "生活费" in got[0]["title"]
+    assert "16" in got[0]["content"]
+
+    # 发放日后几天仍未记账：提醒继续保留
+    with patch.object(allowance_svc, "now", return_value=fake_now(20)):
+        client.get("/api/profile", headers=h)
+    assert len(items()) == 1
+
+    # 记了本月生活费：提醒撤销
+    cats = client.get("/api/categories", headers=h).json()
+    cat = next(c for c in cats if c["kind"] == "income" and c["name"] == "生活费")
+    make_bill(client, token, bill_type="income", amount_cents=200000,
+              category_id=cat["id"], occurred_at="2026-06-16T10:00:00+08:00")
+    assert items() == []
+
+
+def test_allowance_day_change_recomputes_immediately(client):
+    """调整发放日后立即重算提醒，不等下次打开首页。"""
+    from datetime import datetime
+    from unittest.mock import patch
+
+    from app.core import timeutil
+    from app.services.srs9_alerts import allowance as allowance_svc
+
+    token = register(client, username="allowance_day_change")["access_token"]
+    h = auth_header(token)
+    client.put("/api/profile/init", json={
+        "initial_assets_cents": 100000,
+        "allowance_cents": 200000,
+        "allowance_day": 16,
+    }, headers=h)
+
+    fake_now = datetime(2026, 6, 16, 12, 0, tzinfo=timeutil.app_tz())
+
+    def items():
+        return client.get("/api/notifications", params={"kind": "allowance"},
+                          headers=h).json()["items"]
+
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        client.get("/api/profile", headers=h)
+    assert len(items()) == 1
+
+    # 发放日改到 25 号：窗口变为 22 号起，16 号不该再提醒
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        r = client.put("/api/profile", json={"allowance_cents": 200000,
+                                             "allowance_day": 25}, headers=h)
+    assert r.status_code == 200
+    assert items() == []
+
+    # 发放日改回 17 号：窗口变为 14 号起，16 号应重新提醒
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        client.put("/api/profile", json={"allowance_cents": 200000,
+                                         "allowance_day": 17}, headers=h)
+    assert len(items()) == 1
+    assert "17" in items()[0]["content"]
+
+
+def test_allowance_clears_legacy_monthly_keys(client, db_session):
+    """升级后旧版按月去重键的提醒应被清理，只保留一条新键提醒。"""
+    from datetime import datetime
+    from unittest.mock import patch
+
+    from app.core import timeutil
+    from app.services.srs9_alerts import allowance as allowance_svc
+    from app.services.notify import upsert_notification
+
+    token = register(client, username="allowance_legacy")["access_token"]
+    h = auth_header(token)
+    client.put("/api/profile/init", json={
+        "initial_assets_cents": 100000,
+        "allowance_cents": 200000,
+        "allowance_day": 16,
+    }, headers=h)
+
+    # 用旧版去重键先造一条
+    from app.models import User
+    from sqlalchemy import select
+    u = db_session.execute(select(User).where(User.username == "allowance_legacy")).scalar_one()
+    upsert_notification(db_session, u.id, kind="allowance", level="info",
+                        dedup_key=f"allowance:user{u.id}:2026-06",
+                        title="旧提醒", content="旧内容")
+    db_session.commit()
+
+    fake_now = datetime(2026, 6, 16, 12, 0, tzinfo=timeutil.app_tz())
+    with patch.object(allowance_svc, "now", return_value=fake_now):
+        client.get("/api/profile", headers=h)
+
+    data = client.get("/api/notifications", params={"kind": "allowance"}, headers=h).json()
+    assert data["total"] == 1
+    assert "旧提醒" not in {n["title"] for n in data["items"]}

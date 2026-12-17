@@ -253,11 +253,15 @@ export default function Bills() {
     }
   }
 
-  // 任一筛选条件变化：标记加载后滚到列表并回到第一页
+  // 筛选条件变化：只重新加载，不滚动（筛选区已挪进账单列表）
   function applyFilter(change: () => void) {
-    scrollToListRef.current = true
     change()
     setPage(1)
+  }
+
+  // 只有点「筛选」按钮才滚到账单列表
+  function scrollToList() {
+    scrollToListRef.current = true
   }
 
   function changeMonth(value: string) {
@@ -300,9 +304,9 @@ export default function Bills() {
 
   return (
     <div>
-      {/* 筛选区 */}
+      {/* 操作区：筛选控件已挪进账单列表卡片 */}
       <Card>
-        <div className="flex gap8 wrap mb16">
+        <div className="flex gap8 wrap">
           <button className="btn btn-primary" onClick={openCreate}>
             <Icon name="plus" size={16} />
             记一笔
@@ -311,6 +315,19 @@ export default function Bills() {
             <Icon name="wallet" size={16} />
             生活费到账
           </button>
+        </div>
+      </Card>
+
+      {/* AI 智能记账：紧接「记一笔」下方，入账成功后刷新列表 */}
+      <div id="ai-bookkeeping">
+        <AiBookkeeping onConfirmed={load} />
+      </div>
+
+      {/* 列表 */}
+      <div id="bill-list" ref={listRef}>
+      <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">
+        {/* 筛选区：挪进列表卡片，紧挨列表 */}
+        <div className="flex gap8 wrap mb16">
           {(['', 'expense', 'income', 'adjustment'] as const).map((t) => (
             <button key={t} className={`chip ${typeFilter === t ? 'active' : ''}`}
                     onClick={() => applyFilter(() => setTypeFilter(t))}>
@@ -321,7 +338,7 @@ export default function Bills() {
             </button>
           ))}
         </div>
-        <div className="flex gap8 wrap">
+        <div className="flex gap8 wrap mb16">
           <div className="month-field">
             <Icon name="calendar" size={15} />
             <span className={`month-value ${monthFilter ? '' : 'is-placeholder'}`}>
@@ -368,7 +385,7 @@ export default function Bills() {
             <button
               type="button"
               className={`btn btn-sm ${keyword ? 'btn-primary' : 'btn-outline'}`}
-              onClick={applyKeyword}
+              onClick={() => { scrollToList(); applyKeyword() }}
             >
               <Icon name="search" size={14} />
               {keyword ? '筛选中' : '筛选'}
@@ -381,16 +398,6 @@ export default function Bills() {
             </button>
           )}
         </div>
-      </Card>
-
-      {/* AI 智能记账：紧接「记一笔」下方，入账成功后刷新列表 */}
-      <div id="ai-bookkeeping">
-        <AiBookkeeping onConfirmed={load} />
-      </div>
-
-      {/* 列表 */}
-      <div id="bill-list" ref={listRef}>
-      <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">
         {loading ? <Loading /> : error ? <ErrorBox text={error} onRetry={load} /> :
           !data || data.items.length === 0 ? (
             <Empty text={typeFilter || monthFilter || dateStart || dateEnd || catFilter || keyword ? '没有符合筛选条件的账单' : '还没有账单，点击「记一笔」开始记账'}>

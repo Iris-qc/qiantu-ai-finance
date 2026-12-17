@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { accountApi, billApi, categoryApi, profileApi } from '../../api/endpoints'
@@ -44,10 +44,15 @@ export default function Bills() {
 
   const [typeFilter, setTypeFilter] = useState<string>(params.get('type') || '')
   const [monthFilter, setMonthFilter] = useState<string>('')
+  const [dateStart, setDateStart] = useState<string>('')
+  const [dateEnd, setDateEnd] = useState<string>('')
   const [catFilter, setCatFilter] = useState<string>('')
   const [keyword, setKeyword] = useState('')
   const [draftKeyword, setDraftKeyword] = useState('')
   const [page, setPage] = useState(1)
+  // 筛选变更后滚到列表，翻页和首次加载不滚
+  const scrollToListRef = useRef(false)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<BillOut | null>(null)
@@ -68,17 +73,27 @@ export default function Bills() {
     setError('')
     const q: Record<string, string | number> = { page, page_size: 10 }
     if (typeFilter) q.bill_type = typeFilter
-    if (monthFilter) {
+    if (dateStart || dateEnd) {
+      // 日期范围优先：可只填一端，也可两端都填
+      if (dateStart) q.start = dateStart
+      if (dateEnd) q.end = dateEnd
+    } else if (monthFilter) {
       q.start = `${monthFilter}-01`
       q.end = `${monthFilter}-${lastDayOfMonth(monthFilter)}`
     }
     if (catFilter) q.category_id = Number(catFilter)
     if (keyword.trim()) q.keyword = keyword.trim()
     billApi.list(q)
-      .then(setData)
+      .then((res) => {
+        setData(res)
+        if (scrollToListRef.current) {
+          scrollToListRef.current = false
+          setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+        }
+      })
       .catch((e) => setError(e instanceof Error ? e.message : '加载账单失败'))
       .finally(() => setLoading(false))
-  }, [page, typeFilter, monthFilter, catFilter, keyword])
+  }, [page, typeFilter, monthFilter, dateStart, dateEnd, catFilter, keyword])
 
   useEffect(() => { loadCategories() }, [loadCategories])
   useEffect(() => { load() }, [load])
@@ -238,20 +253,44 @@ export default function Bills() {
     }
   }
 
-  function resetFilters() {
-    setTypeFilter('')
-    setMonthFilter('')
-    setCatFilter('')
-    setKeyword('')
-    setDraftKeyword('')
+  // 任一筛选条件变化：标记加载后滚到列表并回到第一页
+  function applyFilter(change: () => void) {
+    scrollToListRef.current = true
+    change()
     setPage(1)
+  }
+
+  function changeMonth(value: string) {
+    applyFilter(() => { setMonthFilter(value); setDateStart(''); setDateEnd('') })
+  }
+
+  function changeDate(which: 'start' | 'end', value: string) {
+    applyFilter(() => {
+      if (which === 'start') setDateStart(value)
+      else setDateEnd(value)
+      setMonthFilter('')
+    })
+  }
+
+  function clearDateRange() {
+    applyFilter(() => { setDateStart(''); setDateEnd('') })
+  }
+
+  function resetFilters() {
+    applyFilter(() => {
+      setTypeFilter('')
+      setMonthFilter('')
+      setDateStart('')
+      setDateEnd('')
+      setCatFilter('')
+      setKeyword('')
+      setDraftKeyword('')
+    })
   }
 
   function applyKeyword() {
     const value = draftKeyword.trim()
-    setKeyword(value)
-    setDraftKeyword(value)
-    setPage(1)
+    applyFilter(() => { setKeyword(value); setDraftKeyword(value) })
     // 收起输入法：让搜索框失焦
     ;(document.activeElement as HTMLElement | null)?.blur()
   }
@@ -274,7 +313,7 @@ export default function Bills() {
           </button>
           {(['', 'expense', 'income', 'adjustment'] as const).map((t) => (
             <button key={t} className={`chip ${typeFilter === t ? 'active' : ''}`}
-                    onClick={() => { setTypeFilter(t); setPage(1) }}>
+                    onClick={() => applyFilter(() => setTypeFilter(t))}>
               {t === 'expense' && <Icon name="trending-down" size={14} />}
               {t === 'income' && <Icon name="trending-up" size={14} />}
               {t === 'adjustment' && <Icon name="scale" size={14} />}
@@ -290,16 +329,32 @@ export default function Bills() {
             </span>
             <input className="month-native" type="month" value={monthFilter}
                    title="选择月份" aria-label="按月份筛选"
-                   onChange={(e) => { setMonthFilter(e.target.value); setPage(1) }} />
+                   onChange={(e) => changeMonth(e.target.value)} />
             {monthFilter && (
               <button type="button" className="month-clear" aria-label="清除月份筛选"
-                      onClick={() => { setMonthFilter(''); setPage(1) }}>
+                      onClick={() => changeMonth('')}>
+                <Icon name="x" size={13} />
+              </button>
+            )}
+          </div>
+          <div className={`date-range-field ${dateStart || dateEnd ? 'has-value' : ''}`}>
+            <Icon name="calendar" size={15} />
+            <input className="date-range-input" type="date" value={dateStart}
+                   title="开始日期" aria-label="开始日期"
+                   onChange={(e) => changeDate('start', e.target.value)} />
+            <span className="date-range-sep">至</span>
+            <input className="date-range-input" type="date" value={dateEnd}
+                   title="结束日期" aria-label="结束日期"
+                   onChange={(e) => changeDate('end', e.target.value)} />
+            {(dateStart || dateEnd) && (
+              <button type="button" className="month-clear" aria-label="清除日期范围"
+                      onClick={clearDateRange}>
                 <Icon name="x" size={13} />
               </button>
             )}
           </div>
           <select className="select" style={{ width: 140 }} value={catFilter}
-                  onChange={(e) => { setCatFilter(e.target.value); setPage(1) }} aria-label="按分类筛选">
+                  onChange={(e) => applyFilter(() => setCatFilter(e.target.value))} aria-label="按分类筛选">
             <option value="">全部分类</option>
             {catOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -319,7 +374,7 @@ export default function Bills() {
               {keyword ? '筛选中' : '筛选'}
             </button>
           </div>
-          {(typeFilter || monthFilter || catFilter || keyword || draftKeyword) && (
+          {(typeFilter || monthFilter || dateStart || dateEnd || catFilter || keyword || draftKeyword) && (
             <button className="btn btn-ghost btn-sm" onClick={resetFilters}>
               <Icon name="x" size={14} />
               清除筛选
@@ -334,12 +389,12 @@ export default function Bills() {
       </div>
 
       {/* 列表 */}
-      <div id="bill-list">
+      <div id="bill-list" ref={listRef}>
       <Card title={`账单列表${data ? `（共 ${data.total} 笔）` : ''}`} icon="receipt">
         {loading ? <Loading /> : error ? <ErrorBox text={error} onRetry={load} /> :
           !data || data.items.length === 0 ? (
-            <Empty text={typeFilter || monthFilter || catFilter || keyword ? '没有符合筛选条件的账单' : '还没有账单，点击「记一笔」开始记账'}>
-              {(typeFilter || monthFilter || catFilter || keyword) && (
+            <Empty text={typeFilter || monthFilter || dateStart || dateEnd || catFilter || keyword ? '没有符合筛选条件的账单' : '还没有账单，点击「记一笔」开始记账'}>
+              {(typeFilter || monthFilter || dateStart || dateEnd || catFilter || keyword) && (
                 <button className="btn btn-outline btn-sm" onClick={resetFilters}>清除筛选</button>
               )}
             </Empty>

@@ -140,6 +140,9 @@ export const notificationApi = {
   unreadCount: () => api.get<{ count: number }>('/notifications/unread-count'),
   markRead: (id: number) => api.post<NotificationOut>(`/notifications/${id}/read`),
   markAllRead: () => api.post<{ updated: number; message: string }>('/notifications/read-all'),
+  remove: (id: number) => api.delete<{ deleted: number; message: string }>(`/notifications/${id}`),
+  removeBatch: (ids: number[]) =>
+    api.post<{ deleted: number; message: string }>('/notifications/delete-batch', { ids }),
 }
 
 // —— 报告 ——

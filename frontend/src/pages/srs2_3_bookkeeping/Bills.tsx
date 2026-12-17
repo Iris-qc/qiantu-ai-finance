@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { accountApi, billApi, categoryApi } from '../../api/endpoints'
+import { accountApi, billApi, categoryApi, profileApi } from '../../api/endpoints'
 import type { AccountOut, BillListOut, BillOut, BillType, CategoryOut } from '../../api/types'
 import { isApiError } from '../../api/client'
 import { useToast } from '../../components/Toast'
@@ -50,7 +50,6 @@ export default function Bills() {
   const [page, setPage] = useState(1)
 
   const [formOpen, setFormOpen] = useState(false)
-  const [allowancePending, setAllowancePending] = useState(false)
   const [editing, setEditing] = useState<BillOut | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [formErr, setFormErr] = useState('')
@@ -84,15 +83,6 @@ export default function Bills() {
   useEffect(() => { loadCategories() }, [loadCategories])
   useEffect(() => { load() }, [load])
 
-  // 生活费提醒「去记账」：等分类加载完成后再预填，确保分类自动选中「生活费」
-  useEffect(() => {
-    if (allowancePending && categories.length > 0) {
-      setAllowancePending(false)
-      openAllowance()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowancePending, categories])
-
   useEffect(() => {
     // 首页/快捷入口 ?new=1 直接打开记账弹窗；提醒入口 ?allowance=1 预填生活费
     const billParam = params.get('bill')
@@ -106,8 +96,8 @@ export default function Bills() {
       }
       setParams({}, { replace: true })
     } else if (params.get('allowance')) {
-      // 分类与档案是异步加载的：等它们就绪后再预填，否则分类/金额会是空的
-      setAllowancePending(true)
+      // 主动拉最新分类与档案再预填，避免闭包里 state 还没就绪导致分类/金额为空
+      void openAllowance()
       setParams({}, { replace: true })
     } else if (params.get('new')) {
       openCreate()
@@ -143,11 +133,22 @@ export default function Bills() {
     setFormOpen(true)
   }
 
-  function openAllowance() {
-    // 一键预填生活费收入草稿：金额取设置里的每月生活费，分类取「生活费」收入分类
-    const cat = incCats.find((c) => c.name === '生活费')
-    const amount = profile && profile.allowance_cents > 0
-      ? centsToYuan(profile.allowance_cents) : ''
+  async function openAllowance() {
+    // 一键预填生活费收入草稿：金额取设置里的每月生活费，分类取「生活费」收入分类。
+    // 页面刚打开时 categories/profile 可能还没加载完，这里主动各拉一次，避免预填为空。
+    let freshCats: CategoryOut[] = categories
+    let freshProfile = profile
+    try {
+      freshCats = await categoryApi.list()
+    } catch { /* 用已加载的分类兜底 */ }
+    if (!freshProfile) {
+      try {
+        freshProfile = await profileApi.get()
+      } catch { /* 金额留空兜底 */ }
+    }
+    const cat = freshCats.find((c) => c.kind === 'income' && c.name === '生活费')
+    const amount = freshProfile && freshProfile.allowance_cents > 0
+      ? centsToYuan(freshProfile.allowance_cents) : ''
     setEditing(null)
     setForm({
       bill_type: 'income',

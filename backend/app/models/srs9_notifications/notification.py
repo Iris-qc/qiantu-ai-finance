@@ -28,6 +28,7 @@ class Notification(Base):
         ForeignKey("bills.id", ondelete="SET NULL"), nullable=True
     )
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

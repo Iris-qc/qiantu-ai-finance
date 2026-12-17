@@ -5,7 +5,7 @@ import type { NotificationListOut } from '../../api/types'
 import { useToast } from '../../components/Toast'
 import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/Icon'
-import { Card, Empty, ErrorBox, Loading } from '../../components/ui'
+import { Card, ConfirmDialog, Empty, ErrorBox, Loading } from '../../components/ui'
 import { formatDateTime } from '../../utils/money'
 
 const KIND_LABEL: Record<string, string> = {
@@ -28,6 +28,10 @@ export default function Notifications() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [manageMode, setManageMode] = useState(false)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [confirmIds, setConfirmIds] = useState<number[] | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -45,6 +49,8 @@ export default function Notifications() {
 
   useEffect(() => { load() }, [load])
 
+  useEffect(() => { setSelected(new Set()) }, [page, kindFilter, unreadOnly])
+
   function toggleUnread() {
     setUnreadOnly(!unreadOnly)
     setPage(1)
@@ -55,10 +61,23 @@ export default function Notifications() {
     setPage(1)
   }
 
+  function toggleManage() {
+    setManageMode(!manageMode)
+    setSelected(new Set())
+  }
+
+  function toggleSelect(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   async function markRead(id: number) {
     try {
       await notificationApi.markRead(id)
-      // 只看未读时，当前页可能被清空，回到上一页
       if (unreadOnly && data && data.items.length === 1 && page > 1) setPage(page - 1)
       else load()
       window.dispatchEvent(new CustomEvent('csaifm:refresh-notifs'))
@@ -79,7 +98,26 @@ export default function Notifications() {
     }
   }
 
+  async function doDelete(ids: number[]) {
+    setDeleteBusy(true)
+    try {
+      if (ids.length === 1) await notificationApi.remove(ids[0])
+      else await notificationApi.removeBatch(ids)
+      toast('已删除提醒', 'success')
+      setConfirmIds(null)
+      setSelected(new Set())
+      if (data && data.items.length <= ids.length && page > 1) setPage(page - 1)
+      else load()
+      window.dispatchEvent(new CustomEvent('csaifm:refresh-notifs'))
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '删除失败', 'error')
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
+  const allChecked = !!data && data.items.length > 0 && data.items.every((n) => selected.has(n.id))
 
   return (
     <div>
@@ -97,13 +135,34 @@ export default function Notifications() {
               </button>
             ))}
           </div>
-          {!!data && data.unread_count > 0 && (
-            <button className="btn btn-outline btn-sm" onClick={() => void markAll()}>
-              <Icon name="check" size={14} />
-              全部标为已读
+          <div className="flex gap8 wrap">
+            {!manageMode && !!data && data.unread_count > 0 && (
+              <button className="btn btn-outline btn-sm" onClick={() => void markAll()}>
+                <Icon name="check" size={14} />
+                全部标为已读
+              </button>
+            )}
+            <button className={`btn btn-sm ${manageMode ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={toggleManage}>
+              <Icon name={manageMode ? 'check' : 'square'} size={14} />
+              {manageMode ? '完成管理' : '批量管理'}
             </button>
-          )}
+          </div>
         </div>
+        {manageMode && (
+          <div className="flex gap8 wrap flex-between mt16">
+            <label className="flex gap8" style={{ alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={allChecked}
+                     onChange={() => setSelected(allChecked ? new Set() : new Set(data?.items.map((n) => n.id) ?? []))} />
+              <span className="small muted">全选本页</span>
+            </label>
+            <button className="btn btn-danger btn-sm" disabled={selected.size === 0}
+                    onClick={() => setConfirmIds([...selected])}>
+              <Icon name="trash" size={14} />
+              删除所选（{selected.size}）
+            </button>
+          </div>
+        )}
       </Card>
 
       {loading ? <Loading /> : error ? <ErrorBox text={error} onRetry={load} /> :
@@ -116,6 +175,10 @@ export default function Notifications() {
                 const unread = !n.read_at
                 return (
                   <div key={n.id} className={`bill-row notification-row ${unread ? 'is-unread' : 'is-read'}`}>
+                    {manageMode && (
+                      <input type="checkbox" checked={selected.has(n.id)}
+                             onChange={() => toggleSelect(n.id)} style={{ marginRight: 8 }} />
+                    )}
                     <div className={`bill-icon ${n.kind === 'anomaly' ? 'out' : 'adj'}`}>
                       <Icon name={KIND_ICON[n.kind] ?? 'bell'} size={18} />
                     </div>
@@ -130,20 +193,15 @@ export default function Notifications() {
                       <div className="bill-sub">{formatDateTime(n.created_at)}</div>
                     </div>
                     <div className="bill-actions">
-                      {n.kind === 'allowance' && !n.title.includes('已记账') && (
-                        <button className="btn btn-outline btn-sm" onClick={() => {
-                          void markRead(n.id)
-                          navigate('/bills?allowance=1')
-                        }}>
+                      {/* 生活费未读那条可去记账；已读（含已记账/历史）灰掉不可点 */}
+                      {n.kind === 'allowance' && (
+                        <button className="btn btn-outline btn-sm" disabled={!unread}
+                                title={unread ? '一键预填生活费' : '已处理'}
+                                onClick={() => {
+                                  void markRead(n.id)
+                                  navigate('/bills?allowance=1')
+                                }}>
                           <Icon name="wallet" size={13} />去记账
-                        </button>
-                      )}
-                      {n.kind === 'allowance' && n.title.includes('已记账') && n.bill_id && (
-                        <button className="btn btn-outline btn-sm" onClick={() => {
-                          void markRead(n.id)
-                          navigate(`/bills?bill=${n.bill_id}#bill-list`)
-                        }}>
-                          <Icon name="receipt" size={13} />查看账单
                         </button>
                       )}
                       {unread ? (
@@ -153,6 +211,10 @@ export default function Notifications() {
                       ) : (
                         <span className="small muted">已读</span>
                       )}
+                      <button className="btn-inline" title="删除这条提醒"
+                              onClick={() => setConfirmIds([n.id])}>
+                        <Icon name="trash" size={13} />删除
+                      </button>
                     </div>
                   </div>
                 )
@@ -171,6 +233,19 @@ export default function Notifications() {
             )}
           </Card>
         )}
+
+      {confirmIds !== null && (
+        <ConfirmDialog
+          open
+          title="删除提醒"
+          text={`确定删除选中的 ${confirmIds.length} 条提醒吗？删除后不会再出现。`}
+          confirmText="删除"
+          danger
+          busy={deleteBusy}
+          onCancel={() => setConfirmIds(null)}
+          onConfirm={() => void doDelete(confirmIds)}
+        />
+      )}
     </div>
   )
 }

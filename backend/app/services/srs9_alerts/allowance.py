@@ -1,15 +1,14 @@
 """生活费发放日提醒。
 
-提醒常驻展示，按当前发放周期的记账状态切换为两种状态：
-- 未记账（进入发放日前 LEAD_DAYS 天窗口）：标题"本月生活费还没记账"，未读、红点催促。
-- 已记账（当前周期窗口内记了生活费收入）：标题"本月生活费已记账"，标记已读不占未读数，
-  bill_id 指向该笔账单；删除账单后外键置空，自动回到未记账状态。
+按发放周期和状态生成提醒，历史保留，用户可删除。
+- 进入发放日前 LEAD_DAYS 天窗口且本周期还没记账，生成一条「本月生活费还没记账」，未读，去记账可点。
+- 本周期记了生活费，生成一条「本月生活费已记账」，已读，并把本周期未记账那条标灰。
+- 改发放日视为新周期，旧周期提醒全部标灰，新周期临近发放日才生成新提醒。
+- 判断是否记账只看发放日当天及以后，窗口期之前记的账属于旧周期，不压制本周期提醒。
+- 删除账单使周期回到未记账时，会重新生成未记账提醒，旧的已记账那条标灰。
 
-关键规则
-- 去重键带发放日：用户改发放日即开启新周期，旧键提醒被清理，新周期重新评估。
-- "是否已记账"只看当前周期窗口（发放日往前 LEAD_DAYS 天起），窗口之前的账属于旧周期，
-  不再压制新周期提醒。典型场景：1 号发放已记账，改到 30 号后临近 30 号仍会重新提醒。
-- 提醒只提示，不自动改账。
+去重键 allowance:user{uid}:{yyyymm}d{payday}:{unpaid|paid} 让同一周期同一状态只有一条，
+状态或周期变化就生成新条。历史不删除，靠标灰表示过去式。用户删除的记录留墓碑，不会被同步复活。
 """
 from datetime import timedelta
 
@@ -25,40 +24,39 @@ from ..notify import upsert_notification
 LEAD_DAYS = 3
 
 
-def _dedup_key(user_id: int, pay_day: int) -> str:
-    """去重键带发放日：发放日变化即视为新周期。"""
-    return f"allowance:user{user_id}:d{pay_day}"
-
-
-def _clear_stale(db: Session, user_id: int, keep_key: str | None) -> None:
-    """清理生活费提醒。keep_key=None 表示全清；否则只保留该键那条。"""
-    q = select(Notification).where(
-        Notification.user_id == user_id,
-        Notification.kind == "allowance",
-    )
-    if keep_key is not None:
-        q = q.where(Notification.dedup_key != keep_key)
-    for n in db.execute(q).scalars().all():
-        db.delete(n)
+def _gray_out(db: Session, user_id: int, keep_keys: set[str]) -> None:
+    """把不在 keep_keys 里的生活费提醒标为已读，历史一律保留。"""
+    rows = db.execute(
+        select(Notification).where(
+            Notification.user_id == user_id,
+            Notification.kind == "allowance",
+            Notification.deleted_at.is_(None),
+        )
+    ).scalars().all()
+    stamp = now()
+    for n in rows:
+        if n.dedup_key not in keep_keys and n.read_at is None:
+            n.read_at = stamp
 
 
 def sync_allowance_notification(db: Session, user_id: int, profile: Profile | None) -> None:
-    """按当前发放周期的记账状态与窗口，同步唯一一条生活费提醒。"""
+    """按当前发放周期的状态同步提醒，状态变化生成新条，旧条标灰保留。"""
     today = local_date(now())
 
     if profile is None or not profile.initialized or profile.allowance_cents <= 0:
-        _clear_stale(db, user_id, None)
+        _gray_out(db, user_id, set())
         return
 
-    # 发放日超过当月天数时取当月最后一天，与 timeutil.next_allowance_date 口径一致
     pay_day = min(profile.allowance_day, month_days(today))
-    window_start_day = max(1, pay_day - LEAD_DAYS)
-    key = _dedup_key(user_id, profile.allowance_day)
-    _clear_stale(db, user_id, key)
+    period = f"{today.year}{today.month:02d}d{pay_day}"
+    key_unpaid = f"allowance:user{user_id}:{period}:unpaid"
+    key_paid = f"allowance:user{user_id}:{period}:paid"
 
-    # 只统计当前周期窗口内记的生活费收入：窗口起点之前的账属于旧周期，不压制本次提醒。
-    # 例如 1 号发放已记账，改到 30 号后窗口起点是 27 号，1 号那笔不算，临近 30 号会重新提醒。
-    cycle_start = month_start(today) + timedelta(days=window_start_day - 1)
+    window_start_day = max(1, pay_day - LEAD_DAYS)
+    in_window = today.day >= window_start_day
+
+    # 只认发放日当天及以后记的账，之前记的属于旧周期
+    cycle_start = month_start(today) + timedelta(days=pay_day - 1)
     latest = db.execute(
         select(Bill).where(
             Bill.user_id == user_id,
@@ -70,28 +68,29 @@ def sync_allowance_notification(db: Session, user_id: int, profile: Profile | No
     ).scalars().first()
 
     amount = cents_to_yuan(profile.allowance_cents)
+
     if latest is not None:
-        # 已记账：提醒保留，标记已读不占未读，bill_id 指向该笔账单
         upsert_notification(
-            db, user_id,
-            kind="allowance", level="info", dedup_key=key,
+            db, user_id, kind="allowance", level="info", dedup_key=key_paid,
             title="本月生活费已记账",
             content=(f"本月生活费 {amount} 元已记账（账单 {cents_to_yuan(latest.amount_cents)} 元），"
                      f"每月 {pay_day} 号发放。"),
             bill_id=latest.id, as_read=True,
         )
+        _gray_out(db, user_id, {key_paid})
         return
 
-    if today.day < window_start_day:
-        # 还没进窗口：不展示提醒
-        _clear_stale(db, user_id, key)
+    if not in_window:
+        _gray_out(db, user_id, set())
         return
 
-    upsert_notification(
-        db, user_id,
-        kind="allowance", level="info", dedup_key=key,
+    n = upsert_notification(
+        db, user_id, kind="allowance", level="info", dedup_key=key_unpaid,
         title="本月生活费还没记账",
-        content=(f"本月生活费 {amount} 元，"
-                 f"每月 {pay_day} 号发放。到账后点「去记账」一键预填，确认后计入账单。"),
+        content=(f"本月生活费 {amount} 元，每月 {pay_day} 号发放。"
+                 f"到账后点「去记账」一键预填，确认后计入账单。"),
         bill_id=None, as_read=False,
     )
+    if n is not None and n.read_at is not None:
+        n.read_at = None
+    _gray_out(db, user_id, {key_unpaid})

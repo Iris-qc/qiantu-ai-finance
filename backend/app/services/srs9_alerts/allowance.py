@@ -5,7 +5,7 @@
 - 本周期记了生活费，生成一条「本月生活费已记账」，已读，并把本周期未记账那条标灰。
 - 改发放日视为新周期，旧周期提醒全部标灰，新周期临近发放日才生成新提醒。
 - 判断是否记账只看发放日当天及以后，窗口期之前记的账属于旧周期，不压制本周期提醒。
-- 删除账单使周期回到未记账时，会重新生成未记账提醒，旧的已记账那条标灰。
+- 未记账提醒生成后一旦被用户标记已读即保持已读，后续同步不再重新点亮，红点随之消除。
 
 去重键 allowance:user{uid}:{yyyymm}d{payday}:{unpaid|paid} 让同一周期同一状态只有一条，
 状态或周期变化就生成新条。历史不删除，靠标灰表示过去式。用户删除的记录留墓碑，不会被同步复活。
@@ -84,13 +84,13 @@ def sync_allowance_notification(db: Session, user_id: int, profile: Profile | No
         _gray_out(db, user_id, set())
         return
 
-    n = upsert_notification(
+    # as_read=False：新建时未读；已标记已读的不再重新点亮，红点保持消除。
+    # 仅当内容（金额/发放日）变化时 upsert 才会重新置未读，属合理重新提醒。
+    upsert_notification(
         db, user_id, kind="allowance", level="info", dedup_key=key_unpaid,
         title="本月生活费还没记账",
         content=(f"本月生活费 {amount} 元，每月 {pay_day} 号发放。"
                  f"到账后点「去记账」一键预填，确认后计入账单。"),
         bill_id=None, as_read=False,
     )
-    if n is not None and n.read_at is not None:
-        n.read_at = None
     _gray_out(db, user_id, {key_unpaid})
